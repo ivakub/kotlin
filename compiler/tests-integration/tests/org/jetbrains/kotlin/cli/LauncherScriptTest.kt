@@ -22,6 +22,7 @@ import org.jetbrains.kotlin.cli.common.ExitCode
 import org.jetbrains.kotlin.cli.common.arguments.CommonCompilerArguments
 import org.jetbrains.kotlin.cli.common.arguments.K2JSCompilerArguments
 import org.jetbrains.kotlin.cli.common.arguments.K2JVMCompilerArguments
+import org.jetbrains.kotlin.cli.common.arguments.KotlinWasmCompilerArguments
 import org.jetbrains.kotlin.cli.common.arguments.cliArgument
 import org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
 import org.jetbrains.kotlin.config.LanguageVersion
@@ -160,6 +161,22 @@ class LauncherScriptTest : TestCaseWithTmpdir() {
         )
     }
 
+    fun testKotlincWasmSimple() {
+        runProcess(
+            "kotlinc-wasm",
+            "$testDataDirectory/emptyMain.kt",
+            KotlinWasmCompilerArguments::suppressWarnings.cliArgument,
+            KotlinWasmCompilerArguments::libraries.cliArgument,
+            PathUtil.kotlinPathsForCompiler.wasmJsStdLibKlibPath.absolutePath,
+            KotlinWasmCompilerArguments::irProduceKlibDir.cliArgument,
+            KotlinWasmCompilerArguments::outputDir.cliArgument,
+            tmpdir.path,
+            KotlinWasmCompilerArguments::moduleName.cliArgument,
+            "out",
+            environment = mapOf("JAVA_HOME" to KtTestUtil.getJdk8Home().absolutePath)
+        )
+    }
+
     fun testKotlinNoReflect() {
         kotlincInProcess("$testDataDirectory/reflectionUsage.kt", K2JVMCompilerArguments::destination.cliArgument, tmpdir.path)
 
@@ -282,7 +299,11 @@ class LauncherScriptTest : TestCaseWithTmpdir() {
         runProcess(
             "kotlin", "-no-stdlib", "-e", "println(42)",
             expectedExitCode = 1,
-            expectedStderr = """error: unresolved reference 'println'."""
+            expectedStderr = """
+                script.kts:1:1: error: unresolved reference 'println'.
+                println(42)
+                ^
+                """.trimIndent()
         )
     }
 
@@ -653,10 +674,6 @@ Caused by: java.lang.AssertionError: assert
 
     fun testKaptVersion() {
         val info = $$"info: kotlinc-jvm $VERSION$ (JRE $JVM_VERSION$)\n"
-        val k1 = "warning: language version 1.9 is deprecated in JVM and its support will be removed in a future version of Kotlin. Update the version to 2.1.\n"
-
         runProcess("kapt", "-version", expectedStderr = info)
-        runProcess("kapt", "-language-version", "1.9", "-version", expectedStderr = info + k1)
-        runProcess("kapt", "-language-version=1.9", "-version", expectedStderr = info + k1)
     }
 }

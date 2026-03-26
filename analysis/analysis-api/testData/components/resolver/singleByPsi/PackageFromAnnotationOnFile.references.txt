@@ -2,5 +2,8 @@ KtNameReferenceExpression(28,31): 'jvm'
   KtSimpleNameReference:
     isImplicitReferenceToCompanion: false
     usesContextSensitiveResolution: false
+    attempt: null
     symbols:
+      Nothing (Unresolved reference)
+    resolveToSymbols:
       package kotlin.jvm

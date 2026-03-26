@@ -12,7 +12,9 @@ import com.intellij.openapi.vfs.findFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.util.PsiTreeUtil
+import org.jetbrains.kotlin.KtPsiSourceFile
 import org.jetbrains.kotlin.KtRealPsiSourceElement
+import org.jetbrains.kotlin.KtSourceFile
 import org.jetbrains.kotlin.analysis.api.compile.KaCodeFragmentCapturedValue
 import org.jetbrains.kotlin.analysis.api.components.*
 import org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnostic
@@ -233,7 +235,7 @@ internal class KaFirCompilerFacility(
             )
         }
 
-        val actualizer = LLKindBasedPlatformActualizer(ImplementationPlatformKind.JVM)
+        val actualizer = createPlatformActualizer(configuration, target)
         val compilationPeerData = CompilationPeerCollector.process(
             buildList {
                 add(mainFirFile)
@@ -346,8 +348,8 @@ internal class KaFirCompilerFacility(
             val lambda = it.expr as? FirAnonymousFunctionExpression ?: return@forEach
 
             val context = object : DiagnosticContext {
-                override val containingFilePath: String?
-                    get() = lambda.psi?.containingFile?.virtualFile?.path
+                override val containingFile: KtSourceFile?
+                    get() = lambda.psi?.containingFile?.let(::KtPsiSourceFile)
 
                 override fun isDiagnosticSuppressed(diagnostic: KtDiagnostic) = false
 
@@ -1414,6 +1416,30 @@ internal class KaFirCompilerFacility(
             ideCodegenSettings = ideCodegenSettings,
         )
     }
+}
+
+private fun createPlatformActualizer(configuration: CompilerConfiguration, target: KaCompilerTarget): LLPlatformActualizer {
+    val customActualizer = configuration[MODULE_ACTUALIZER]
+
+    val platformKind = when (target) {
+        is KaCompilerTarget.Jvm -> ImplementationPlatformKind.JVM
+    }
+
+    if (customActualizer != null) {
+        return LLPlatformActualizer { module ->
+            val actualModule = customActualizer.actualize(module, target)
+            if (actualModule != null) {
+                val actualPlatform = actualModule.targetPlatform
+                val actualPlatformKind = ImplementationPlatformKind.fromTargetPlatform(actualPlatform)
+                check(actualPlatformKind == platformKind) {
+                    "Expected platform kind $platformKind, got $actualPlatformKind from the platform $actualPlatform"
+                }
+            }
+            actualModule
+        }
+    }
+
+    return LLKindBasedPlatformActualizer(platformKind)
 }
 
 private class KaFirDependencyCompiledCodeProvider(val cache: Map<String, ByteArray>) : CompiledCodeProvider {

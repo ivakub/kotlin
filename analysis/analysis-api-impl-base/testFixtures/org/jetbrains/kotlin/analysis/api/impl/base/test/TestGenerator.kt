@@ -29,6 +29,7 @@ import org.jetbrains.kotlin.analysis.api.impl.base.test.cases.components.inherit
 import org.jetbrains.kotlin.analysis.api.impl.base.test.cases.components.inheritorsProvider.AbstractSealedInheritorsTest
 import org.jetbrains.kotlin.analysis.api.impl.base.test.cases.components.javaInteroperabilityComponent.AbstractDeclarationTypeAsPsiTypeTest
 import org.jetbrains.kotlin.analysis.api.impl.base.test.cases.components.javaInteroperabilityComponent.AbstractExpressionTypeAsPsiTypeTest
+import org.jetbrains.kotlin.analysis.api.impl.base.test.cases.components.javaInteroperabilityComponent.AbstractJavaGetterSetterNameTest
 import org.jetbrains.kotlin.analysis.api.impl.base.test.cases.components.javaInteroperabilityComponent.AbstractPsiTypeAsKaTypeTest
 import org.jetbrains.kotlin.analysis.api.impl.base.test.cases.components.kdocProvider.AbstractKDocProviderTest
 import org.jetbrains.kotlin.analysis.api.impl.base.test.cases.components.klibSourceFileProvider.AbstractGetKlibSourceFileNameTest
@@ -481,12 +482,16 @@ private fun AnalysisApiTestGroup.generateAnalysisApiComponentsTests() {
             model(it, "asPsiType/forDeclaration")
         }
 
-        test<AbstractExpressionTypeAsPsiTypeTest> {
+        test<AbstractExpressionTypeAsPsiTypeTest>(filter = analysisSessionModeIs(AnalysisSessionMode.Normal)) {
             model(it, "asPsiType/forExpression")
         }
 
         test<AbstractPsiTypeAsKaTypeTest>(filter = frontendIs(FrontendKind.Fir)) {
             model(it, "asKaType")
+        }
+
+        test<AbstractJavaGetterSetterNameTest> {
+            model(it, "javaGetterSetterName")
         }
     }
 

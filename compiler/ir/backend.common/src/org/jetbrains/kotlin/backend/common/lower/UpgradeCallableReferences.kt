@@ -10,7 +10,6 @@ import org.jetbrains.kotlin.backend.common.FileLoweringPass
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.IrStatement
-import org.jetbrains.kotlin.ir.UNDEFINED_OFFSET
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
@@ -59,8 +58,6 @@ open class UpgradeCallableReferences(
         val expression: IrExpression,
     )
 
-    open fun selectSAMOverriddenFunction(irClass: IrClass): IrSimpleFunction = irClass.selectSAMOverriddenFunction()
-
     private inner class UpgradeTransformer : IrTransformer<IrDeclarationParent>() {
         private fun IrClass?.isRestrictedSuspension(): Boolean {
             if (this == null) return false
@@ -94,13 +91,11 @@ open class UpgradeCallableReferences(
                 endOffset = expression.endOffset,
                 type = expression.type,
                 reflectionTargetSymbol = null,
-                overriddenFunctionSymbol = selectSAMOverriddenFunction(expression.type.classOrFail.owner).symbol,
+                overriddenFunctionSymbol = expression.type.classOrFail.owner.selectSAMOverriddenFunction().symbol,
                 invokeFunction = expression.function,
                 origin = expression.origin,
                 isRestrictedSuspension = isRestrictedSuspension,
-            ).apply {
-                copyNecessaryAttributes(expression, this)
-            }
+            )
         }
 
         override fun visitElement(element: IrElement, data: IrDeclarationParent): IrElement {
@@ -203,7 +198,7 @@ open class UpgradeCallableReferences(
                 endOffset = expression.endOffset,
                 type = referenceType,
                 reflectionTargetSymbol = reflectionTarget,
-                overriddenFunctionSymbol = selectSAMOverriddenFunction(referenceType.classOrFail.owner).symbol,
+                overriddenFunctionSymbol = referenceType.classOrFail.owner.selectSAMOverriddenFunction().symbol,
                 invokeFunction = function,
                 origin = reference.origin,
                 hasSuspendConversion = reflectionTarget != null && reflectionTarget.isSuspend == false && function.isSuspend,
@@ -212,7 +207,6 @@ open class UpgradeCallableReferences(
                 isRestrictedSuspension = isRestrictedSuspension,
             ).apply {
                 boundValues.addAll(reference.arguments.filterNotNull())
-                copyNecessaryAttributes(reference, this)
             }.let {
                 if (samType != null) {
                     IrTypeOperatorCallImpl(
@@ -237,20 +231,13 @@ open class UpgradeCallableReferences(
                     startOffset = expression.startOffset
                     endOffset = expression.endOffset
                     type = expression.typeOperand
-                    overriddenFunctionSymbol = selectSAMOverriddenFunction(expression.typeOperand.classOrFail.owner).symbol
+                    overriddenFunctionSymbol = expression.typeOperand.classOrFail.owner.selectSAMOverriddenFunction().symbol
                 }
             }
             return super.visitTypeOperator(expression, data)
         }
 
-        private fun IrCallableReference<*>.getCapturedValues(referencedDeclaration: IrDeclaration) = buildList {
-            if (referencedDeclaration.hasMissingObjectDispatchReceiver()) {
-                val objectClass = referencedDeclaration.parentAsClass
-                val dispatchReceiver = IrGetObjectValueImpl(
-                    UNDEFINED_OFFSET, UNDEFINED_OFFSET, objectClass.defaultType, objectClass.symbol
-                )
-                add(CapturedValue(SpecialNames.THIS, objectClass.defaultType, null, dispatchReceiver))
-            }
+        private fun IrCallableReference<*>.getCapturedValues() = buildList {
             for ((parameter, argument) in getArgumentsWithIr()) {
                 add(CapturedValue(parameter.name, argument.type, parameter, argument))
             }
@@ -260,19 +247,18 @@ open class UpgradeCallableReferences(
             expression.transformChildren(this, data)
             fixCallableReferenceComingFromKlib(expression)
             if (!upgradeFunctionReferencesAndLambdas) return expression
-            val arguments = expression.getCapturedValues(expression.symbol.owner)
+            val arguments = expression.getCapturedValues()
             return IrRichFunctionReferenceImpl(
                 startOffset = expression.startOffset,
                 endOffset = expression.endOffset,
                 type = expression.type,
                 reflectionTargetSymbol = (expression.reflectionTarget ?: expression.symbol).takeUnless { expression.origin.isLambda },
-                overriddenFunctionSymbol = selectSAMOverriddenFunction(expression.type.classOrFail.owner).symbol,
+                overriddenFunctionSymbol = expression.type.classOrFail.owner.selectSAMOverriddenFunction().symbol,
                 invokeFunction = expression.wrapFunction(arguments, data, expression.symbol.owner),
                 origin = expression.origin,
                 isRestrictedSuspension = expression.symbol.owner.isRestrictedSuspensionFunction(),
             ).apply {
                 boundValues += arguments.map { it.expression }
-                copyNecessaryAttributes(expression, this)
             }
         }
 
@@ -300,23 +286,14 @@ open class UpgradeCallableReferences(
                         )
                     }
                 } else {
-                    val getterArguments = expression.getCapturedValues(getter)
+                    val getterArguments = expression.getCapturedValues()
                     boundValues = getterArguments.map { it.expression }
                     getterFun = expression.wrapFunction(getterArguments, data, getter, isPropertySetter = false)
                     setterFun = runIf(expression.type.isKMutableProperty() && setter != null) {
                         requireNotNull(setter)
-                        val parameterIndexShift = when {
-                            getter.hasMissingObjectDispatchReceiver() && !setter.hasMissingObjectDispatchReceiver() -> 1
-                            setter.hasMissingObjectDispatchReceiver() && !getter.hasMissingObjectDispatchReceiver() -> -1
-                            else -> 0
-                        }
                         val setterArguments = getterArguments.map {
-                            it.copy(
-                                correspondingParameter = when (val p = it.correspondingParameter) {
-                                    null -> setter.dispatchReceiverParameter // maybe null if both hasMissingObjectDispatchReceiver()
-                                    else -> setter.parameters.getOrNull(p.indexInParameters + parameterIndexShift)
-                                }
-                            )
+                            val parameter = it.correspondingParameter ?: error("Getter argument $it has no corresponding parameter")
+                            it.copy(correspondingParameter = setter.parameters.getOrNull(parameter.indexInParameters))
                         }
                         expression.wrapFunction(setterArguments, data, setter, isPropertySetter = true)
                     }
@@ -342,7 +319,6 @@ open class UpgradeCallableReferences(
                 origin = expression.origin,
             ).apply {
                 this.boundValues.addAll(boundValues)
-                copyNecessaryAttributes(expression, this)
             }
         }
 
@@ -401,9 +377,7 @@ open class UpgradeCallableReferences(
                     expression.buildUnsupportedForLocalFunction(emptyList(), data, it.name, it.isSuspend, isPropertySetter = true)
                 },
                 origin = expression.origin
-            ).apply {
-                copyNecessaryAttributes(expression, this)
-            }
+            )
         }
 
         private fun IrCallableReference<*>.buildUnsupportedForLocalFunction(
@@ -589,12 +563,6 @@ open class UpgradeCallableReferences(
             }
         }
     }
-
-    protected open fun copyNecessaryAttributes(oldReference: IrFunctionExpression, newReference: IrRichFunctionReference) {}
-    protected open fun copyNecessaryAttributes(oldReference: IrFunctionReference, newReference: IrRichFunctionReference) {}
-    protected open fun copyNecessaryAttributes(oldReference: IrPropertyReference, newReference: IrRichPropertyReference) {}
-    protected open fun copyNecessaryAttributes(oldReference: IrLocalDelegatedPropertyReference, newReference: IrRichPropertyReference) {}
-    protected open fun IrDeclaration.hasMissingObjectDispatchReceiver(): Boolean = false
 }
 
 val LAMBDA_EXTENSION_RECEIVER by IrDeclarationOriginImpl.Regular

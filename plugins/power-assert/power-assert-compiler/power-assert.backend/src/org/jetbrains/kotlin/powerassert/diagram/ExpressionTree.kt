@@ -19,10 +19,9 @@
 
 package org.jetbrains.kotlin.powerassert.diagram
 
-import org.jetbrains.kotlin.constant.EvaluatedConstTracker
+import org.jetbrains.kotlin.fir.pipeline.wasInlined
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.declarations.IrVariable
-import org.jetbrains.kotlin.ir.declarations.evaluatedConstTrackerKey
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrVariableSymbol
 import org.jetbrains.kotlin.ir.util.dump
@@ -56,9 +55,18 @@ sealed class Node {
     }
 }
 
-class RootNode : Node() {
+class RootNode<T>(
+    val parameter: T,
+) : Node() {
     override fun isVisible(): Boolean = children.any { it.isVisible() }
     override fun toString() = "RootNode"
+}
+
+class SyntheticNode(
+    val expression: IrExpression,
+) : Node() {
+    override fun isVisible(): Boolean = false
+    override fun toString() = "SyntheticNode(${expression.dumpKotlinLike()})"
 }
 
 class ConstantNode(
@@ -103,16 +111,14 @@ class ElvisNode(
     override fun toString() = "ElvisNode(${expression.dumpKotlinLike()})"
 }
 
-fun buildTree(
-    constTracker: EvaluatedConstTracker?,
-    sourceFile: SourceFile,
-    expression: IrExpression,
-): Node? {
-    fun IrConst.isEvaluatedConst(): Boolean =
-        constTracker?.load(startOffset, endOffset, sourceFile.irFile.evaluatedConstTrackerKey) != null
+fun <T> buildTree(
+    parameter: T,
+    expression: IrExpression?,
+): RootNode<T> {
+    fun IrConst.isEvaluatedConst(): Boolean = wasInlined == true
 
-    val tree = RootNode()
-    expression.accept(
+    val root = RootNode(parameter)
+    expression?.accept(
         object : IrVisitor<Unit, Node>() {
             private val calls = mutableListOf<IrCall>()
             private val whenSubjects = mutableListOf<IrVariableSymbol>()
@@ -203,10 +209,10 @@ fun buildTree(
 
                         // Make sure each branch results in 2 child nodes: condition and result.
                         val whenNode = WhenNode(conditional, null).also { elvisNode.addChild(it) }
-                        whenNode.addChild(ConstantNode(nullBranch.condition)) // Constant node for the synthetic nullable condition.
+                        whenNode.addChild(SyntheticNode(nullBranch.condition)) // Synthetic node for the nullable condition.
                         nullBranch.result.accept(this, whenNode)
-                        whenNode.addChild(ConstantNode(notNullBranch.condition)) // Constant node for the synthetic non-null condition.
-                        whenNode.addChild(ConstantNode(notNullBranch.result)) // Constant node for the synthetic non-null result.
+                        whenNode.addChild(SyntheticNode(notNullBranch.condition)) // Synthetic node for the non-null condition.
+                        whenNode.addChild(SyntheticNode(notNullBranch.result)) // Synthetic node for the non-null result.
 
                         // Make sure elvis resulted in 4 child nodes.
                         check(whenNode.children.size == 4) {
@@ -321,8 +327,8 @@ fun buildTree(
                 }
             }
         },
-        tree,
+        root,
     )
 
-    return tree.children.singleOrNull()?.takeIf { it !is ConstantNode }
+    return root
 }

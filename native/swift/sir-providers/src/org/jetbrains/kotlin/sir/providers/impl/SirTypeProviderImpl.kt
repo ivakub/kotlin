@@ -5,6 +5,7 @@
 
 package org.jetbrains.kotlin.sir.providers.impl
 
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaNonPublicApi
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.components.*
@@ -86,17 +87,22 @@ public class SirTypeProviderImpl(
                             }
 
                             // Intercept Flow<T> for typed generic wrapping in covariant position
-                            if (kaType.classId == FLOW_CLASS_ID && ctx.currentPosition == SirTypeVariance.COVARIANT) {
+                            if (kaType.classId in FLOW_CLASS_IDS) {
                                 val elementArg = kaType.typeArguments.singleOrNull()
                                 if (elementArg is KaTypeArgumentWithVariance) {
                                     val elementType = elementArg.type
                                     val translatedElement = elementType.translateType(ctx)
                                     if (translatedElement !is SirErrorType && translatedElement !is SirUnsupportedType) {
-                                        val flowType = resolveFlowProtocolType(kaType)
-                                        return@withSessions SirWrappedFlowType(
-                                            wrapperStruct = KotlinCoroutineSupportModule.kotlinTypedFlowStruct,
-                                            flowType = flowType,
-                                            typeArguments = listOf(translatedElement)
+                                        return@withSessions SirTypedFlowType(
+                                            typedProtocol = when (kaType.classId) {
+                                                SHARED_FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinTypedSharedFlow
+                                                MUTABLE_SHARED_FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinTypedMutableSharedFlow
+                                                STATE_FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinTypedStateFlow
+                                                MUTABLE_STATE_FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinTypedMutableStateFlow
+                                                else -> KotlinCoroutineSupportModule.kotlinTypedFlow
+                                            },
+                                            elementType = translatedElement,
+                                            flowType = resolveFlowProtocolType(kaType)
                                         ).optionalIfNeeded(kaType)
                                     }
                                 }
@@ -118,7 +124,11 @@ public class SirTypeProviderImpl(
                         ?: SirUnsupportedType
                 }
                 is KaFunctionType -> {
+                    @OptIn(KaExperimentalApi::class)
                     SirFunctionalType(
+                        contextTypes = kaType.contextReceivers.map {
+                            it.type.translateType(ctx.copy(currentPosition = ctx.currentPosition.flip())).withEscapingIfNeeded()
+                        },
                         parameterTypes = listOfNotNull(
                             kaType.receiverType?.translateType(ctx.copy(currentPosition = ctx.currentPosition.flip()))
                                 ?.withEscapingIfNeeded()
@@ -201,11 +211,14 @@ public class SirTypeProviderImpl(
                     typeArguments.forEach { it.handleImports(processTypeImports) }
                     typeDeclaration.extractImport()
                 }
-                if (this is SirWrappedFlowType) {
-                    wrappedType.handleImports(processTypeImports)
+            }
+            is SirExistentialType -> this.protocols.forEach { (protocol, typeArguments) ->
+                protocol.extractImport()
+                typeArguments.forEach { it.handleImports(processTypeImports) }
+                if (this is SirTypedFlowType) {
+                    flowType.handleImports(processTypeImports)
                 }
             }
-            is SirExistentialType -> this.protocols.forEach { it.extractImport() }
             is SirFunctionalType -> {
                 parameterTypes.forEach { it.handleImports(processTypeImports) }
                 returnType.handleImports(processTypeImports)
@@ -252,8 +265,18 @@ public class SirTypeProviderImpl(
     private val SirNominalType.isTypealiasOntoFunctionalType: Boolean
         get() = (typeDeclaration as? SirTypealias)?.let { it.expandedType is SirFunctionalType } == true
 
-    private companion object {
+    internal companion object {
         val FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/Flow")
+        val SHARED_FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/SharedFlow")
+        val MUTABLE_SHARED_FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/MutableSharedFlow")
+        val STATE_FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/StateFlow")
+        val MUTABLE_STATE_FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/MutableStateFlow")
+
+        val FLOW_CLASS_IDS = listOf(
+            FLOW_CLASS_ID,
+            SHARED_FLOW_CLASS_ID, MUTABLE_SHARED_FLOW_CLASS_ID,
+            STATE_FLOW_CLASS_ID, MUTABLE_STATE_FLOW_CLASS_ID,
+        )
     }
 }
 

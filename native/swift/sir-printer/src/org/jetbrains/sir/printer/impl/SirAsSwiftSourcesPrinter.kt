@@ -567,7 +567,7 @@ internal class SirAsSwiftSourcesPrinter private constructor(
                     "[${keyType.swiftRender(SirTypeVariance.INVARIANT)}: ${valueType.swiftRender(SirTypeVariance.INVARIANT)}]"
 
                 is SirFunctionalType -> {
-                    val parameters = parameterTypes.render()
+                    val parameters = (listOfNotNull(contextType) + parameterTypes).render()
                     val async = " async".takeIf { isAsync } ?: ""
                     val throws = when (errorType) {
                         SirType.never -> ""
@@ -590,7 +590,11 @@ internal class SirAsSwiftSourcesPrinter private constructor(
 
     private val SirType.swiftRenderAsConstraint: String
         get() = when (this) {
-            is SirExistentialType -> protocols.takeIf { it.isNotEmpty() }?.joinToString(separator = " & ") { it.swiftFqName } ?: "Any"
+            is SirExistentialType -> protocols.takeIf { it.isNotEmpty() }?.joinToString(separator = " & ") { (protocol, typeArguments) ->
+                val typeArguments = typeArguments.takeIf { it.isNotEmpty() }
+                    ?.joinToString(prefix = "<", postfix = ">", separator = ",") { it.swiftRenderAsConstraint } ?: ""
+                "${protocol.swiftFqName}${typeArguments}"
+            } ?: "Any"
             else -> this.swiftRender(SirTypeVariance.INVARIANT)
         }
 

@@ -136,6 +136,11 @@ object FirJsExportDeclarationChecker : FirBasicDeclarationChecker(MppCheckerKind
                     return
                 }
 
+                if (declaration.contextParameters.isNotEmpty()) {
+                    reportWrongExportedDeclaration("property with context parameters")
+                    return
+                }
+
                 val containingClass = declaration.getContainingClassSymbol() as? FirClassSymbol<*>
                 val enumEntriesProperty = containingClass?.let(declaration::isEnumEntries) ?: false
                 val returnType = declaration.returnTypeRef.coneType
@@ -168,7 +173,7 @@ object FirJsExportDeclarationChecker : FirBasicDeclarationChecker(MppCheckerKind
                     ClassKind.ANNOTATION_CLASS -> "annotation class"
                     ClassKind.CLASS -> when {
                         !context.languageVersionSettings.supportsFeature(LanguageFeature.AllowInterfaceNestedClassesInJsExport) && context.isInsideInterface -> "nested class inside exported interface"
-                        declaration.isInlineOrValue -> "value class"
+                        !LanguageFeature.JsAllowExportingValueClasses.isEnabled() && declaration.isInlineOrValue -> "value class"
                         else -> null
                     }
 

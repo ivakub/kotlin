@@ -42,6 +42,7 @@ import org.jetbrains.kotlin.resolve.scopes.GivenFunctionsMemberScope
 import org.jetbrains.kotlin.resolve.scopes.MemberScope
 import org.jetbrains.kotlin.serialization.deserialization.descriptors.DeserializedClassDescriptor
 import org.jetbrains.kotlin.types.model.TypeConstructorMarker
+import org.jetbrains.kotlin.utils.addIfNotNull
 import org.jetbrains.kotlin.utils.compact
 import java.io.Serializable
 import java.lang.reflect.GenericDeclaration
@@ -258,7 +259,7 @@ internal class KClassImpl<T : Any>(
             if (useK1Implementation) {
                 descriptor.declaredTypeParameters.map { descriptor -> KTypeParameterImpl(this@KClassImpl, descriptor) }
             } else if (kmClass == null) {
-                jClass.typeParameters.toKTypeParameters()
+                jClass.typeParameters.toKTypeParameters(this@KClassImpl)
             } else {
                 typeParameterTable.ownTypeParameters
             }
@@ -316,16 +317,15 @@ internal class KClassImpl<T : Any>(
                     result += StandardKTypes.SERIALIZABLE
                 }
             } else {
-                jClass.genericSuperclass?.takeUnless { it == Any::class.java }?.let {
-                    result += it.toKType(
+                val purelyImplementedSupertype = getPurelyImplementedSupertype(this@KClassImpl)
+                for (superClass in listOf(jClass.genericSuperclass, *jClass.genericInterfaces)) {
+                    if (superClass == null || superClass == Any::class.java || superClass == purelyImplementedSupertype?.classifier)
+                        continue
+                    result += superClass.toKType(
                         knownTypeParameters = emptyMap(), nullability = TypeNullability.NOT_NULL, howThisTypeIsUsed = TypeUsage.SUPERTYPE,
                     )
                 }
-                jClass.genericInterfaces.mapTo(result) {
-                    it.toKType(
-                        knownTypeParameters = emptyMap(), nullability = TypeNullability.NOT_NULL, howThisTypeIsUsed = TypeUsage.SUPERTYPE,
-                    )
-                }
+                result.addIfNotNull(purelyImplementedSupertype)
             }
 
             if (result.all {
@@ -409,8 +409,21 @@ internal class KClassImpl<T : Any>(
 
         val declaredNonStaticMembers: Collection<ReflectKCallable<*>>
                 by ReflectProperties.lazySoft { getMembers(memberScope, DECLARED) }
-        private val declaredStaticMembers: Collection<ReflectKCallable<*>>
-                by ReflectProperties.lazySoft { getMembers(staticScope, DECLARED) }
+        private val declaredStaticMembers: Collection<ReflectKCallable<*>> by ReflectProperties.lazySoft {
+            if (useK1Implementation || kmClass != null || classKind == ClassKind.ENUM_ENTRY) {
+                // For Kotlin classes, use the legacy implementation for now to create enum's static functions.
+                getMembers(staticScope, DECLARED)
+            } else buildList {
+                for (method in jClass.declaredMethods) {
+                    if (Modifier.isStatic(method.modifiers) && !method.isSynthetic) {
+                        add(JavaKNamedFunction(this@KClassImpl, method, CallableReference.NO_RECEIVER, KCallableOverriddenStorage.EMPTY))
+                    }
+                }
+
+                // Static properties are still descriptor-based for now.
+                getMembers(staticScope, DECLARED).filterTo(this) { it is KProperty<*> }
+            }
+        }
         private val inheritedNonStaticMembers_k1Impl: Collection<ReflectKCallable<*>>
                 by ReflectProperties.lazySoft { getMembers(memberScope, INHERITED) }
         private val inheritedStaticMembers_k1Impl: Collection<ReflectKCallable<*>>
@@ -451,7 +464,7 @@ internal class KClassImpl<T : Any>(
 
     override val annotations: List<Annotation> get() = data.value.annotations
 
-    private val classId: ClassId get() = RuntimeTypeMapper.mapJvmClassToKotlinClassId(jClass)
+    internal val classId: ClassId get() = RuntimeTypeMapper.mapJvmClassToKotlinClassId(jClass)
 
     internal val classKind: ClassKind
         get() = kmClass?.kind ?: when {

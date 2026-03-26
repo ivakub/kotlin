@@ -68,11 +68,13 @@ fun Asserter.extensionAssert(condition: Boolean, msg: Any? = null) {
 
 fun test1() {
   { // BLOCK
-    val tmp_1: Asserter = Asserter
+    val tmp0_Explain: Asserter = Asserter
     { // BLOCK
-      val tmp_2: Int = "test".<get-length>()
-      val tmp_3: Boolean = EQEQ(arg0 = tmp_2, arg1 = 5)
-      tmp_1.dispatchAssert(condition = tmp_3, msg = "\nAsserter.dispatchAssert(\"test\".length == 5)" + "\n                               |      |" + "\n                               |      " + tmp_3 + "\n                               " + tmp_2 + "\n")
+      val tmp1_Explain: String = "test"
+      val tmp2_Explain: Int = tmp1_Explain.<get-length>()
+      val tmp3_Explain: Int = 5
+      val tmp4_Explain: Boolean = EQEQ(arg0 = tmp2_Explain, arg1 = tmp3_Explain)
+      tmp0_Explain.dispatchAssert(condition = tmp4_Explain, msg = "\n" + toDefaultMessage(/* <this> = CallExplanation(offset = 770, source = "    Asserter.dispatchAssert(\"test\".length == 5)", arguments = listOf<Argument>(elements = [null, Argument(startOffset = 28, endOffset = 46, kind = Kind.VALUE, expressions = listOf<Expression>(elements = [LiteralExpression(startOffset = 28, endOffset = 34, displayOffset = 28, value = tmp1_Explain), ValueExpression(startOffset = 28, endOffset = 41, displayOffset = 35, value = tmp2_Explain), LiteralExpression(startOffset = 45, endOffset = 46, displayOffset = 45, value = tmp3_Explain), EqualityExpression(startOffset = 28, endOffset = 46, displayOffset = 42, value = tmp4_Explain, lhs = tmp2_Explain, rhs = tmp3_Explain)])), null])) */))
     }
   }
 }
@@ -80,11 +82,13 @@ fun test1() {
 fun test2() {
   with<Asserter, Unit>(receiver = Asserter, block = local fun Asserter.<anonymous>() {
     { // BLOCK
-      val tmp_4: Asserter = $this$with
+      val tmp0_Explain: Asserter = $this$with
       { // BLOCK
-        val tmp_5: Int = "test".<get-length>()
-        val tmp_6: Boolean = EQEQ(arg0 = tmp_5, arg1 = 5)
-        tmp_4.dispatchAssert(condition = tmp_6, msg = "\ndispatchAssert(\"test\".length == 5)" + "\n                      |      |" + "\n                      |      " + tmp_6 + "\n                      " + tmp_5 + "\n")
+        val tmp1_Explain: String = "test"
+        val tmp2_Explain: Int = tmp1_Explain.<get-length>()
+        val tmp3_Explain: Int = 5
+        val tmp4_Explain: Boolean = EQEQ(arg0 = tmp2_Explain, arg1 = tmp3_Explain)
+        tmp0_Explain.dispatchAssert(condition = tmp4_Explain, msg = "\n" + toDefaultMessage(/* <this> = CallExplanation(offset = 856, source = "        dispatchAssert(\"test\".length == 5)", arguments = listOf<Argument>(elements = [null, Argument(startOffset = 23, endOffset = 41, kind = Kind.VALUE, expressions = listOf<Expression>(elements = [LiteralExpression(startOffset = 23, endOffset = 29, displayOffset = 23, value = tmp1_Explain), ValueExpression(startOffset = 23, endOffset = 36, displayOffset = 30, value = tmp2_Explain), LiteralExpression(startOffset = 40, endOffset = 41, displayOffset = 40, value = tmp3_Explain), EqualityExpression(startOffset = 23, endOffset = 41, displayOffset = 37, value = tmp4_Explain, lhs = tmp2_Explain, rhs = tmp3_Explain)])), null])) */))
       }
     }
   }
@@ -93,11 +97,13 @@ fun test2() {
 
 fun test3() {
   { // BLOCK
-    val tmp_7: Asserter = Asserter
+    val tmp0_Explain: Asserter = Asserter
     { // BLOCK
-      val tmp_8: Int = "test".<get-length>()
-      val tmp_9: Boolean = EQEQ(arg0 = tmp_8, arg1 = 5)
-      extensionAssert(/* <this> = tmp_7, */ condition = tmp_9, msg = "\nAsserter.extensionAssert(\"test\".length == 5)" + "\n                                |      |" + "\n                                |      " + tmp_9 + "\n                                " + tmp_8 + "\n")
+      val tmp1_Explain: String = "test"
+      val tmp2_Explain: Int = tmp1_Explain.<get-length>()
+      val tmp3_Explain: Int = 5
+      val tmp4_Explain: Boolean = EQEQ(arg0 = tmp2_Explain, arg1 = tmp3_Explain)
+      extensionAssert(/* <this> = tmp0_Explain, */ condition = tmp4_Explain, msg = "\n" + toDefaultMessage(/* <this> = CallExplanation(offset = 922, source = "    Asserter.extensionAssert(\"test\".length == 5)", arguments = listOf<Argument>(elements = [null, Argument(startOffset = 29, endOffset = 47, kind = Kind.VALUE, expressions = listOf<Expression>(elements = [LiteralExpression(startOffset = 29, endOffset = 35, displayOffset = 29, value = tmp1_Explain), ValueExpression(startOffset = 29, endOffset = 42, displayOffset = 36, value = tmp2_Explain), LiteralExpression(startOffset = 46, endOffset = 47, displayOffset = 46, value = tmp3_Explain), EqualityExpression(startOffset = 29, endOffset = 47, displayOffset = 43, value = tmp4_Explain, lhs = tmp2_Explain, rhs = tmp3_Explain)])), null])) */))
     }
   }
 }
@@ -105,11 +111,13 @@ fun test3() {
 fun test4() {
   with<Asserter, Unit>(receiver = Asserter, block = local fun Asserter.<anonymous>() {
     { // BLOCK
-      val tmp_10: Asserter = $this$with
+      val tmp0_Explain: Asserter = $this$with
       { // BLOCK
-        val tmp_11: Int = "test".<get-length>()
-        val tmp_12: Boolean = EQEQ(arg0 = tmp_11, arg1 = 5)
-        extensionAssert(/* <this> = tmp_10, */ condition = tmp_12, msg = "\nextensionAssert(\"test\".length == 5)" + "\n                       |      |" + "\n                       |      " + tmp_12 + "\n                       " + tmp_11 + "\n")
+        val tmp1_Explain: String = "test"
+        val tmp2_Explain: Int = tmp1_Explain.<get-length>()
+        val tmp3_Explain: Int = 5
+        val tmp4_Explain: Boolean = EQEQ(arg0 = tmp2_Explain, arg1 = tmp3_Explain)
+        extensionAssert(/* <this> = tmp0_Explain, */ condition = tmp4_Explain, msg = "\n" + toDefaultMessage(/* <this> = CallExplanation(offset = 1009, source = "        extensionAssert(\"test\".length == 5)", arguments = listOf<Argument>(elements = [null, Argument(startOffset = 24, endOffset = 42, kind = Kind.VALUE, expressions = listOf<Expression>(elements = [LiteralExpression(startOffset = 24, endOffset = 30, displayOffset = 24, value = tmp1_Explain), ValueExpression(startOffset = 24, endOffset = 37, displayOffset = 31, value = tmp2_Explain), LiteralExpression(startOffset = 41, endOffset = 42, displayOffset = 41, value = tmp3_Explain), EqualityExpression(startOffset = 24, endOffset = 42, displayOffset = 38, value = tmp4_Explain, lhs = tmp2_Explain, rhs = tmp3_Explain)])), null])) */))
       }
     }
   }
@@ -119,13 +127,15 @@ fun test4() {
 fun test5() {
   with<Asserter, Unit>(receiver = Asserter, block = local fun Asserter.<anonymous>() {
     { // BLOCK
-      val tmp_13: Asserter = $this$with
+      val tmp0_Explain: Asserter = $this$with
       { // BLOCK
-        val tmp_14: Asserter = Asserter
+        val tmp1_Explain: Asserter = Asserter
         { // BLOCK
-          val tmp_15: Int = "test".<get-length>()
-          val tmp_16: Boolean = EQEQ(arg0 = tmp_15, arg1 = 5)
-          tmp_13.memberExtensionAssert(/* <this> = tmp_14, */ condition = tmp_16, msg = "\nAsserter.memberExtensionAssert(\"test\".length == 5)" + "\n                                      |      |" + "\n                                      |      " + tmp_16 + "\n                                      " + tmp_15 + "\n")
+          val tmp2_Explain: String = "test"
+          val tmp3_Explain: Int = tmp2_Explain.<get-length>()
+          val tmp4_Explain: Int = 5
+          val tmp5_Explain: Boolean = EQEQ(arg0 = tmp3_Explain, arg1 = tmp4_Explain)
+          tmp0_Explain.memberExtensionAssert(/* <this> = tmp1_Explain, */ condition = tmp5_Explain, msg = "\n" + toDefaultMessage(/* <this> = CallExplanation(offset = 1097, source = "        Asserter.memberExtensionAssert(\"test\".length == 5)", arguments = listOf<Argument>(elements = [null, null, Argument(startOffset = 39, endOffset = 57, kind = Kind.VALUE, expressions = listOf<Expression>(elements = [LiteralExpression(startOffset = 39, endOffset = 45, displayOffset = 39, value = tmp2_Explain), ValueExpression(startOffset = 39, endOffset = 52, displayOffset = 46, value = tmp3_Explain), LiteralExpression(startOffset = 56, endOffset = 57, displayOffset = 56, value = tmp4_Explain), EqualityExpression(startOffset = 39, endOffset = 57, displayOffset = 53, value = tmp5_Explain, lhs = tmp3_Explain, rhs = tmp4_Explain)])), null])) */))
         }
       }
     }
@@ -136,13 +146,15 @@ fun test5() {
 fun test6() {
   with<Asserter, Unit>(receiver = Asserter, block = local fun Asserter.<anonymous>() {
     { // BLOCK
-      val tmp_17: Asserter = $this$with
+      val tmp0_Explain: Asserter = $this$with
       { // BLOCK
-        val tmp_18: Asserter = $this$with
+        val tmp1_Explain: Asserter = $this$with
         { // BLOCK
-          val tmp_19: Int = "test".<get-length>()
-          val tmp_20: Boolean = EQEQ(arg0 = tmp_19, arg1 = 5)
-          tmp_17.memberExtensionAssert(/* <this> = tmp_18, */ condition = tmp_20, msg = "\nmemberExtensionAssert(\"test\".length == 5)" + "\n                             |      |" + "\n                             |      " + tmp_20 + "\n                             " + tmp_19 + "\n")
+          val tmp2_Explain: String = "test"
+          val tmp3_Explain: Int = tmp2_Explain.<get-length>()
+          val tmp4_Explain: Int = 5
+          val tmp5_Explain: Boolean = EQEQ(arg0 = tmp3_Explain, arg1 = tmp4_Explain)
+          tmp0_Explain.memberExtensionAssert(/* <this> = tmp1_Explain, */ condition = tmp5_Explain, msg = "\n" + toDefaultMessage(/* <this> = CallExplanation(offset = 1200, source = "        memberExtensionAssert(\"test\".length == 5)", arguments = listOf<Argument>(elements = [null, null, Argument(startOffset = 30, endOffset = 48, kind = Kind.VALUE, expressions = listOf<Expression>(elements = [LiteralExpression(startOffset = 30, endOffset = 36, displayOffset = 30, value = tmp2_Explain), ValueExpression(startOffset = 30, endOffset = 43, displayOffset = 37, value = tmp3_Explain), LiteralExpression(startOffset = 47, endOffset = 48, displayOffset = 47, value = tmp4_Explain), EqualityExpression(startOffset = 30, endOffset = 48, displayOffset = 44, value = tmp5_Explain, lhs = tmp3_Explain, rhs = tmp4_Explain)])), null])) */))
         }
       }
     }

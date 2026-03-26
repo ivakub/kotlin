@@ -5,6 +5,7 @@
 
 package org.jetbrains.sir.lightclasses.nodes
 
+import org.jetbrains.kotlin.analysis.api.components.containingDeclaration
 import org.jetbrains.kotlin.analysis.api.components.containingSymbol
 import org.jetbrains.kotlin.analysis.api.components.defaultType
 import org.jetbrains.kotlin.analysis.api.components.isArrayOrPrimitiveArray
@@ -138,7 +139,9 @@ internal class SirRegularInitFromKtSymbol(
                             producingType,
                             SirTypeNamer.KotlinNameType.PARAMETRIZED
                         )
-                    }>(${args.joinToString()})"
+                    }>(${args.joinToString()})${
+                        if ((ktSymbol.containingDeclaration as KaNamedClassSymbol).isInline) " as Any?" else ""
+                    }"
                 }.orEmpty()
             )
             if (origin is InnerInitSource) {
@@ -178,11 +181,11 @@ internal class SirRegularInitFromKtSymbol(
 
     override var body: SirFunctionBody?
         set(_) {}
-        get() {
-            val initDescriptor = bridgeInitProxy ?: return null
-            val allocDescriptor = bridgeAllocProxy ?: return null
+        get() = withSessions {
+            val initDescriptor = bridgeInitProxy ?: return@withSessions null
+            val allocDescriptor = bridgeAllocProxy ?: return@withSessions null
 
-            return SirFunctionBody(buildList {
+            return@withSessions SirFunctionBody(buildList {
                 (parent as? SirScopeDefiningDeclaration)?.let {
                     add("if Self.self != ${it.swiftFqName}.self { fatalError(\"Inheritance from exported Kotlin classes is not supported yet: \\(String(reflecting: Self.self)) inherits from ${it.swiftFqName} \") }")
                 }
@@ -191,7 +194,7 @@ internal class SirRegularInitFromKtSymbol(
                     "let ${obj.name} = $it"
                 })
 
-                add("super.init(__externalRCRefUnsafe: ${obj.name}, options: .asBoundBridge)")
+                add("super.init(__externalRCRefUnsafe: ${obj.name}, options: .asBoundBridge);")
 
                 addAll(initDescriptor.createSwiftInvocation(resultTransformer = null))
             })

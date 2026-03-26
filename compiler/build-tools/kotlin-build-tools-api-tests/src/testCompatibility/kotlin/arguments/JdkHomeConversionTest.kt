@@ -105,11 +105,22 @@ internal class JdkHomeConversionTest() : BaseArgumentTest<Path>("jdk-home") {
         )
     }
 
-    override fun expectedArgumentStringsFor(value: String?, compilerVersion: String): List<String> {
-        if (value == null || value == getDefaultValueString(compilerVersion)) {
-            return emptyList()
-        }
+    @DisplayName("JdkHome of null value is converted to '-jdk-home' argument")
+    @BtaVersionsOnlyCompilationTest
+    fun testNullJdkHome(toolchain: KotlinToolchains) {
+        val jvmOperation = toolchain.jvm.jvmCompilationOperationBuilder(emptyList(), Paths.get(".")).apply {
+            compilerArguments[JDK_HOME] = null
+        }.build()
 
+        val actualArgumentStrings = jvmOperation.compilerArguments.toArgumentStrings()
+
+        assertEquals(
+            expectedArgumentStringsFor(getValueString(null), toolchain.getCompilerVersion()),
+            actualArgumentStrings,
+        )
+    }
+
+    override fun expectedArgumentStringsFor(value: String): List<String> {
         return listOf("-$argumentName", value)
     }
 

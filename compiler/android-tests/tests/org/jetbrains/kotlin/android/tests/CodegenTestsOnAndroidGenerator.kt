@@ -158,6 +158,7 @@ class CodegenTestsOnAndroidGenerator private constructor(private val pathManager
 
         val folders = arrayOf(
             File("compiler/testData/codegen/box"),
+            File("compiler/testData/codegen/boxJvm"),
             File("compiler/testData/codegen/boxInline")
         )
 
@@ -395,7 +396,7 @@ class CodegenTestsOnAndroidGenerator private constructor(private val pathManager
         }
     }
 
-    private fun createTestConfiguration(testDataFile: File): TestConfiguration {
+    private fun createTestConfiguration(testDataFile: File): NonGroupingPhaseTestConfiguration {
         return TestConfigurationBuilder().apply {
             configure()
             testInfo = KotlinTestInfo(

@@ -13,7 +13,6 @@ import org.jetbrains.kotlin.build.report.metrics.*
 import org.jetbrains.kotlin.build.report.reportPerformanceData
 import org.jetbrains.kotlin.buildtools.api.*
 import org.jetbrains.kotlin.buildtools.api.arguments.ExperimentalCompilerArgument
-import org.jetbrains.kotlin.buildtools.api.arguments.JvmCompilerArguments
 import org.jetbrains.kotlin.buildtools.api.jvm.JvmIncrementalCompilationConfiguration
 import org.jetbrains.kotlin.buildtools.api.jvm.JvmSnapshotBasedIncrementalCompilationConfiguration
 import org.jetbrains.kotlin.buildtools.api.jvm.operations.JvmCompilationOperation
@@ -22,20 +21,26 @@ import org.jetbrains.kotlin.buildtools.api.trackers.CompilerLookupTracker
 import org.jetbrains.kotlin.buildtools.internal.*
 import org.jetbrains.kotlin.buildtools.internal.DaemonExecutionPolicyImpl.Companion.DAEMON_RUN_DIR_PATH
 import org.jetbrains.kotlin.buildtools.internal.DaemonExecutionPolicyImpl.Companion.JVM_ARGUMENTS
+import org.jetbrains.kotlin.buildtools.internal.DaemonExecutionPolicyImpl.Companion.LOGS_FILE_COUNT_LIMIT
+import org.jetbrains.kotlin.buildtools.internal.DaemonExecutionPolicyImpl.Companion.LOGS_FILE_SIZE_LIMIT
+import org.jetbrains.kotlin.buildtools.internal.DaemonExecutionPolicyImpl.Companion.LOGS_PATH
 import org.jetbrains.kotlin.buildtools.internal.DaemonExecutionPolicyImpl.Companion.SHUTDOWN_DELAY_MILLIS
 import org.jetbrains.kotlin.buildtools.internal.arguments.CommonCompilerArgumentsImpl.Companion.LANGUAGE_VERSION
 import org.jetbrains.kotlin.buildtools.internal.arguments.CommonCompilerArgumentsImpl.Companion.X_USE_FIR_IC
 import org.jetbrains.kotlin.buildtools.internal.arguments.CommonToolArgumentsImpl.Companion.VERBOSE
-import org.jetbrains.kotlin.buildtools.internal.arguments.CompilerArgumentValueAdapter
 import org.jetbrains.kotlin.buildtools.internal.arguments.CommonToolArgumentsImpl.Companion.WERROR
+import org.jetbrains.kotlin.buildtools.internal.arguments.JvmCompilerArgumentValueAdapter
 import org.jetbrains.kotlin.buildtools.internal.arguments.JvmCompilerArgumentsImpl
 import org.jetbrains.kotlin.buildtools.internal.arguments.absolutePathStringOrThrow
 import org.jetbrains.kotlin.buildtools.internal.jvm.HasSnapshotBasedIcOptionsAccessor
 import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationConfigurationImpl
 import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl.Companion.MODULE_BUILD_DIR
+import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl.Companion.MONOTONOUS_INCREMENTAL_COMPILE_SET_EXPANSION
 import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl.Companion.OUTPUT_DIRS
 import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl.Companion.PRECISE_JAVA_TRACKING
 import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl.Companion.ROOT_PROJECT_DIR
+import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl.Companion.TRACK_CONFIGURATION_INPUTS
+import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl.Companion.UNSAFE_INCREMENTAL_COMPILATION_FOR_MULTIPLATFORM
 import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl.Companion.USE_FIR_RUNNER
 import org.jetbrains.kotlin.buildtools.internal.jvm.toOptions
 import org.jetbrains.kotlin.buildtools.internal.trackers.LookupTrackerAdapter
@@ -61,6 +66,7 @@ import java.io.File
 import java.io.ObjectOutputStream
 import java.io.Serializable
 import java.net.URLClassLoader
+import java.nio.file.Files
 import java.nio.file.Path
 import java.rmi.RemoteException
 
@@ -68,26 +74,28 @@ internal class JvmCompilationOperationImpl private constructor(
     override val options: Options = Options(JvmCompilationOperation::class),
     override val sources: List<Path>,
     override val destinationDirectory: Path,
-    override val compilerArguments: JvmCompilerArgumentsImpl = JvmCompilerArgumentsImpl(
-        CompilerArgumentValueAdapter.getOrNull(JvmCompilerArguments.JvmCompilerArgument::class)
-    ),
+    override val compilerArguments: JvmCompilerArgumentsImpl = JvmCompilerArgumentsImpl(JvmCompilerArgumentValueAdapter.getOrNull()),
     private val buildIdToSessionFlagFile: MutableMap<ProjectId, File>,
+    private val compilerVersion: String,
 ) : CancellableBuildOperationImpl<CompilationResult>(), JvmCompilationOperation, JvmCompilationOperation.Builder,
     DeepCopyable<JvmCompilationOperationImpl> {
+
     constructor(
         sources: List<Path>,
         destinationDirectory: Path,
-        compilerArguments: JvmCompilerArgumentsImpl = JvmCompilerArgumentsImpl(
-            CompilerArgumentValueAdapter.getOrNull(JvmCompilerArguments.JvmCompilerArgument::class)
-        ),
+        compilerArguments: JvmCompilerArgumentsImpl = JvmCompilerArgumentsImpl(JvmCompilerArgumentValueAdapter.getOrNull()),
         buildIdToSessionFlagFile: MutableMap<ProjectId, File>,
+        compilerVersion: String,
     ) : this(
         options = Options(JvmCompilationOperation::class),
         sources = sources,
         destinationDirectory = destinationDirectory,
         compilerArguments = compilerArguments,
-        buildIdToSessionFlagFile = buildIdToSessionFlagFile
-    )
+        buildIdToSessionFlagFile = buildIdToSessionFlagFile,
+        compilerVersion = compilerVersion,
+    ) {
+        initializeOptions(this::class, options)
+    }
 
     override fun toBuilder(): JvmCompilationOperation.Builder = deepCopy()
 
@@ -97,7 +105,8 @@ internal class JvmCompilationOperationImpl private constructor(
             sources,
             destinationDirectory,
             compilerArguments.deepCopy(),
-            buildIdToSessionFlagFile
+            buildIdToSessionFlagFile,
+            compilerVersion,
         )
     }
 
@@ -169,13 +178,14 @@ internal class JvmCompilationOperationImpl private constructor(
         val compilerMessageRenderer = this[COMPILER_MESSAGE_RENDERER]
         val kotlinLogger = logger ?: DefaultKotlinLogger
         val loggerAdapter = KotlinLoggerMessageCollectorAdapter(kotlinLogger, compilerMessageRenderer, compilerArguments[WERROR])
+        val kotlinFilenameExtensions = DEFAULT_KOTLIN_SOURCE_FILES_EXTENSIONS + (get(KOTLINSCRIPT_EXTENSIONS) ?: emptyArray())
 
         return when (executionPolicy) {
             InProcessExecutionPolicyImpl -> {
-                compileInProcess(loggerAdapter)
+                compileInProcess(loggerAdapter, kotlinFilenameExtensions)
             }
             is DaemonExecutionPolicyImpl -> {
-                compileWithDaemon(projectId, executionPolicy, loggerAdapter)
+                compileWithDaemon(projectId, executionPolicy, loggerAdapter, kotlinFilenameExtensions)
             }
             else -> {
                 CompilationResult.COMPILATION_ERROR.also {
@@ -185,7 +195,11 @@ internal class JvmCompilationOperationImpl private constructor(
         }
     }
 
-    private fun toDaemonCompilationOptions(isDebugLoggingEnabled: Boolean): CompilationOptions {
+    private fun toDaemonCompilationOptions(
+        isDebugLoggingEnabled: Boolean,
+        kotlinFilenameExtensions: Set<String>,
+        arguments: K2JVMCompilerArguments,
+    ): CompilationOptions {
         val ktsExtensionsAsArray = get(KOTLINSCRIPT_EXTENSIONS)
 
         // TODO: KT-79976 automagically compute the value, related to BasicCompilerServicesWithResultsFacadeServer
@@ -233,6 +247,14 @@ internal class JvmCompilationOperationImpl private constructor(
                     icFeatures = aggregatedIcConfiguration.extractIncrementalCompilationFeatures(),
                     useJvmFirRunner = aggregatedIcConfigurationOptions[USE_FIR_RUNNER],
                     generateCompilerRefIndex = generateCompilerRefIndex,
+                    configurationInputs = makeConfigurationInputs(
+                        aggregatedIcConfigurationOptions,
+                        getEffectivePreciseJavaTrackingState(
+                            aggregatedIcConfigurationOptions,
+                            arguments,
+                        ),
+                        kotlinFilenameExtensions
+                    )
                 )
             }
             // no IC configuration -> non-incremental compilation
@@ -256,6 +278,7 @@ internal class JvmCompilationOperationImpl private constructor(
         projectId: ProjectId,
         executionPolicy: DaemonExecutionPolicyImpl,
         loggerAdapter: KotlinLoggerMessageCollectorAdapter,
+        kotlinFilenameExtensions: Set<String>,
     ): CompilationResult {
         loggerAdapter.kotlinLogger.debug("Compiling using the daemon strategy")
         val compilerId = CompilerId.makeCompilerId(getCurrentClasspath())
@@ -264,6 +287,14 @@ internal class JvmCompilationOperationImpl private constructor(
         }
 
         val additionalJvmArguments = mutableListOf<String>()
+
+        val daemonLogOptions = DaemonLogOptions(
+            logsPath = executionPolicy[LOGS_PATH].absolutePathStringOrThrow(),
+            logsFileSizeLimit = executionPolicy[LOGS_FILE_SIZE_LIMIT] ?: 0,
+            logsFileCountLimit = executionPolicy[LOGS_FILE_COUNT_LIMIT] ?: Int.MAX_VALUE,
+        )
+        Files.createDirectories(executionPolicy[LOGS_PATH])
+
         val daemonOptions = configureDaemonOptions(
             DaemonOptions().apply {
                 executionPolicy[SHUTDOWN_DELAY_MILLIS]?.let { shutdownDelay ->
@@ -292,7 +323,8 @@ internal class JvmCompilationOperationImpl private constructor(
             loggerAdapter,
             loggerAdapter.kotlinLogger.isDebugEnabled || System.getProperty("kotlin.daemon.debug.log")?.toBooleanStrictOrNull() ?: true,
             daemonJVMOptions = jvmOptions,
-            daemonOptions = daemonOptions
+            daemonOptions = daemonOptions,
+            daemonLogOptions = daemonLogOptions,
         ) ?: return ExitCode.INTERNAL_ERROR.asCompilationResult
         onCancel {
             daemon.cancelCompilation(sessionId, compilationId)
@@ -303,15 +335,17 @@ internal class JvmCompilationOperationImpl private constructor(
             }
         }
 
-        val daemonCompileOptions = toDaemonCompilationOptions(loggerAdapter.kotlinLogger.isDebugEnabled)
+        val arguments = compilerArguments.toCompilerArguments()
+        arguments.freeArgs += sources.map { it.absolutePathStringOrThrow() } // TODO: pass the sources explicitly KT-62759
+        arguments.destination = destinationDirectory.absolutePathStringOrThrow()
+
+        val daemonCompileOptions = toDaemonCompilationOptions(loggerAdapter.kotlinLogger.isDebugEnabled, kotlinFilenameExtensions, arguments)
         loggerAdapter.kotlinLogger.info("Options for KOTLIN DAEMON: $daemonCompileOptions")
         val isIncrementalCompilation = daemonCompileOptions is IncrementalCompilationOptions
         if (isIncrementalCompilation && daemonCompileOptions.useJvmFirRunner) {
             checkJvmFirRequirements(compilerArguments)
         }
-        val arguments = compilerArguments.toCompilerArguments()
-        arguments.freeArgs += sources.map { it.absolutePathStringOrThrow() } // TODO: pass the sources explicitly KT-62759
-        arguments.destination = destinationDirectory.absolutePathStringOrThrow()
+
         val aggregatedIcConfiguration = get(INCREMENTAL_COMPILATION) as? JvmSnapshotBasedIncrementalCompilationConfiguration
         val aggregatedIcConfigurationOptions = aggregatedIcConfiguration?.toOptions()
         val rootProjectDir = aggregatedIcConfigurationOptions?.get(ROOT_PROJECT_DIR)
@@ -351,13 +385,15 @@ internal class JvmCompilationOperationImpl private constructor(
         (JvmCompilationOperationImpl::class.java.classLoader as URLClassLoader).urLs.map { transformUrlToFile(it) }
 
 
-    private fun compileInProcess(loggerAdapter: KotlinLoggerMessageCollectorAdapter): CompilationResult {
+    private fun compileInProcess(
+        loggerAdapter: KotlinLoggerMessageCollectorAdapter,
+        kotlinFilenameExtensions: Set<String>,
+    ): CompilationResult {
         loggerAdapter.kotlinLogger.debug("Compiling using the in-process strategy")
         setupIdeaStandaloneExecution()
         val arguments = compilerArguments.toCompilerArguments().also { compilerArguments ->
             compilerArguments.destination = destinationDirectory.absolutePathStringOrThrow()
         }
-        val kotlinFilenameExtensions = DEFAULT_KOTLIN_SOURCE_FILES_EXTENSIONS + (get(KOTLINSCRIPT_EXTENSIONS) ?: emptyArray())
         return when (val aggregatedIcConfiguration = get(INCREMENTAL_COMPILATION)) {
             is JvmSnapshotBasedIncrementalCompilationConfiguration -> {
                 aggregatedIcConfiguration.compileInProcess(arguments, loggerAdapter, kotlinFilenameExtensions)
@@ -425,8 +461,7 @@ internal class JvmCompilationOperationImpl private constructor(
                 buildMetricsReporter = metricsReporter,
             ), buildMetricsReporter = metricsReporter
         )
-        val verifiedPreciseJavaTracking =
-            arguments.disablePreciseJavaTrackingIfK2(usePreciseJavaTrackingByDefault = aggregatedIcConfigurationOptions[PRECISE_JAVA_TRACKING])
+        val verifiedPreciseJavaTracking = getEffectivePreciseJavaTrackingState(aggregatedIcConfigurationOptions, arguments)
         val icFeatures = extractIncrementalCompilationFeatures().copy(
             usePreciseJavaTracking = verifiedPreciseJavaTracking
         )
@@ -446,8 +481,10 @@ internal class JvmCompilationOperationImpl private constructor(
         val fileLocations = if (projectDir != null && buildDir != null) {
             FileLocations(projectDir, buildDir)
         } else null
+        val configurationInputs =
+            makeConfigurationInputs(aggregatedIcConfigurationOptions, verifiedPreciseJavaTracking, kotlinFilenameExtensions)
         val compilationResult = incrementalCompiler.compile(
-            kotlinSources, arguments, loggerAdapter, sourcesChanges.asChangedFiles, fileLocations
+            kotlinSources, arguments, loggerAdapter, sourcesChanges.asChangedFiles, fileLocations, configurationInputs,
         ).asCompilationResult
 
         metricsReporter.endMeasureGc()
@@ -459,6 +496,38 @@ internal class JvmCompilationOperationImpl private constructor(
         }
 
         return compilationResult
+    }
+
+    private fun getEffectivePreciseJavaTrackingState(
+        icConfiguration: HasSnapshotBasedIcOptionsAccessor,
+        arguments: K2JVMCompilerArguments,
+    ): Boolean {
+        return arguments.disablePreciseJavaTrackingIfK2(usePreciseJavaTrackingByDefault = icConfiguration[PRECISE_JAVA_TRACKING])
+    }
+
+    private fun makeConfigurationInputs(
+        icConfiguration: HasSnapshotBasedIcOptionsAccessor,
+        verifiedPreciseJavaTracking: Boolean,
+        kotlinFilenameExtensions: Set<String>
+    ): ConfigurationInputs? {
+        return if (icConfiguration[TRACK_CONFIGURATION_INPUTS]) {
+            ConfigurationInputs(
+                mapOf(
+                    "rootProjectDir" to "${icConfiguration[ROOT_PROJECT_DIR]}",
+                    "moduleBuildDir" to "${icConfiguration[MODULE_BUILD_DIR]}",
+                    "outputDirs" to "${icConfiguration[OUTPUT_DIRS]}",
+                    "useFirRunner" to "${icConfiguration[USE_FIR_RUNNER]}",
+                    "unsafeIncrementalCompilationForMultiplatform" to "${icConfiguration[UNSAFE_INCREMENTAL_COMPILATION_FOR_MULTIPLATFORM]}",
+                    "monotonousIncrementalCompileSetExpansion" to "${icConfiguration[MONOTONOUS_INCREMENTAL_COMPILE_SET_EXPANSION]}",
+                    "usePreciseJavaTracking" to "$verifiedPreciseJavaTracking",
+                    "kotlinSourceFileExtensions" to kotlinFilenameExtensions.sorted().joinToString(","),
+                    "kotlinVersion" to compilerVersion,
+                ),
+                compilerArguments.toCompilationInputs(),
+            )
+        } else {
+            null
+        }
     }
 
     private fun JvmCompilationOperationImpl.getNonFirRunner(

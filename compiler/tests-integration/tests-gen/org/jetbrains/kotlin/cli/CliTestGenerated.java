@@ -481,11 +481,6 @@ public class CliTestGenerated extends AbstractCliTest {
       runTest("compiler/testData/cli/jvm/diagnosticTests/requireKotlinCompilerVersion.args");
     }
 
-    @TestMetadata("requireKotlinCompilerVersionK2.args")
-    public void testRequireKotlinCompilerVersionK2() {
-      runTest("compiler/testData/cli/jvm/diagnosticTests/requireKotlinCompilerVersionK2.args");
-    }
-
     @TestMetadata("resultInReturnTypeSupportedByDefault15.args")
     public void testResultInReturnTypeSupportedByDefault15() {
       runTest("compiler/testData/cli/jvm/diagnosticTests/resultInReturnTypeSupportedByDefault15.args");
@@ -1801,6 +1796,11 @@ public class CliTestGenerated extends AbstractCliTest {
       runTest("compiler/testData/cli/jvm/simple.args");
     }
 
+    @TestMetadata("suppressVersionWarningWithWarningLevel.args")
+    public void testSuppressVersionWarningWithWarningLevel() {
+      runTest("compiler/testData/cli/jvm/suppressVersionWarningWithWarningLevel.args");
+    }
+
     @TestMetadata("syntaxError_lt.args")
     public void testSyntaxError_lt() {
       runTest("compiler/testData/cli/jvm/syntaxError_lt.args");
@@ -2084,6 +2084,11 @@ public class CliTestGenerated extends AbstractCliTest {
       runTest("compiler/testData/cli/js/perFileWithWrongModuleKind.args");
     }
 
+    @TestMetadata("prohibitExportKlibToOlderAbiVersionAtSecondStage.args")
+    public void testProhibitExportKlibToOlderAbiVersionAtSecondStage() {
+      runTest("compiler/testData/cli/js/prohibitExportKlibToOlderAbiVersionAtSecondStage.args");
+    }
+
     @TestMetadata("publicSyntheticAccessorGenerationWithExplicitAPIModeDisabled.args")
     public void testPublicSyntheticAccessorGenerationWithExplicitAPIModeDisabled() {
       runTest("compiler/testData/cli/js/publicSyntheticAccessorGenerationWithExplicitAPIModeDisabled.args");
@@ -2117,6 +2122,11 @@ public class CliTestGenerated extends AbstractCliTest {
     @TestMetadata("reportPerf2ndStage.args")
     public void testReportPerf2ndStage() {
       runTest("compiler/testData/cli/js/reportPerf2ndStage.args");
+    }
+
+    @TestMetadata("reportPerfJson.args")
+    public void testReportPerfJson() {
+      runTest("compiler/testData/cli/js/reportPerfJson.args");
     }
 
     @TestMetadata("reportPerfLowerings.args")
@@ -2230,7 +2240,7 @@ public class CliTestGenerated extends AbstractCliTest {
   @RunWith(JUnit3RunnerWithInners.class)
   public static class Wasm extends AbstractCliTest {
     private void runTest(String testDataFilePath) {
-      KotlinTestUtils.runTest(this::doJsTest, this, testDataFilePath);
+      KotlinTestUtils.runTest(this::doWasmTest, this, testDataFilePath);
     }
 
     public void testAllFilesPresentInWasm() {
@@ -2245,6 +2255,16 @@ public class CliTestGenerated extends AbstractCliTest {
     @TestMetadata("reportPerfLowerings.args")
     public void testReportPerfLowerings() {
       runTest("compiler/testData/cli/wasm/reportPerfLowerings.args");
+    }
+
+    @TestMetadata("wasmExtraHelp.args")
+    public void testWasmExtraHelp() {
+      runTest("compiler/testData/cli/wasm/wasmExtraHelp.args");
+    }
+
+    @TestMetadata("wasmHelp.args")
+    public void testWasmHelp() {
+      runTest("compiler/testData/cli/wasm/wasmHelp.args");
     }
   }
 

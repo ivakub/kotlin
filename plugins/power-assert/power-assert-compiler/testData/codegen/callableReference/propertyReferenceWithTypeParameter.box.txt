@@ -8,18 +8,16 @@ test2: ---
 assert(Int::property.name == "a")
        |             |    |
        |             |    false
-       |             property
+       |             "property"
        val T.property: T
 ---
 test3: ---
 assert((Boolean::property)(false))
         |                 |
-        |                 false
-        val T.property: T
+        val T.property: T false
 ---
 test4: ---
 assert(Boolean::property.get(false))
        |                 |
-       |                 false
-       val T.property: T
+       val T.property: T false
 ---

@@ -168,10 +168,9 @@ sealed class EnumType<T : WithStringRepresentation>(
  * A value which accepts [Path] type.
  */
 @Serializable
-class PathType(
-    override val isNullable: ReleaseDependent<Boolean> = ReleaseDependent(true),
-    override val defaultValue: ReleaseDependent<Path?> = ReleaseDependent(null),
-) : KotlinArgumentValueType<Path> {
+class PathType : KotlinArgumentValueType<Path> {
+    override val isNullable: ReleaseDependent<Boolean> = ReleaseDependent(true)
+    override val defaultValue: ReleaseDependent<Path?> = ReleaseDependent(null)
 
     override fun stringRepresentation(value: Path?): String? {
         if (value == null) return null
@@ -201,6 +200,150 @@ object ProfileCompilerCommandType : KotlinArgumentValueType<ProfileCompilerComma
 @Serializable
 class JvmDefaultModeType : EnumType<JvmDefaultMode>(ReleaseDependent(true)) {
     override val defaultValue: ReleaseDependent<JvmDefaultMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [AbiStabilityMode] type.
+ */
+@Serializable
+class AbiStabilityModeType : EnumType<AbiStabilityMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<AbiStabilityMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [AssertionsMode] type.
+ */
+@Serializable
+class AssertionsModeType : EnumType<AssertionsMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<AssertionsMode?> = ReleaseDependent(AssertionsMode.LEGACY)
+}
+
+/**
+ * A value which accepts [JspecifyAnnotationsMode] type.
+ */
+@Serializable
+class JspecifyAnnotationsModeType : EnumType<JspecifyAnnotationsMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<JspecifyAnnotationsMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [LambdasMode] type.
+ */
+@Serializable
+class LambdasModeType : EnumType<LambdasMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<LambdasMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [SamConversionsMode] type.
+ */
+@Serializable
+class SamConversionsModeType : EnumType<SamConversionsMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<SamConversionsMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [StringConcatMode] type.
+ */
+@Serializable
+class StringConcatModeType : EnumType<StringConcatMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<StringConcatMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [CompatqualAnnotationsMode] type.
+ */
+@Serializable
+class CompatqualAnnotationsModeType : EnumType<CompatqualAnnotationsMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<CompatqualAnnotationsMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [WhenExpressionsMode] type.
+ */
+@Serializable
+class WhenExpressionsModeType : EnumType<WhenExpressionsMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<WhenExpressionsMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [JdkRelease] type.
+ */
+@Serializable
+class JdkReleaseType : EnumType<JdkRelease>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<JdkRelease?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts a list of [String] type.
+ */
+@Serializable
+class StringListType(
+    override val defaultValue: ReleaseDependent<List<String>?> = ReleaseDependent(emptyList()),
+) : KotlinArgumentValueType<List<String>> {
+
+    override val isNullable: ReleaseDependent<Boolean> = ReleaseDependent(false)
+
+    override fun stringRepresentation(value: List<String>?): String? {
+        if (value == null) return null
+        return value.joinToString { it.valueOrNullStringLiteral }
+    }
+}
+
+/**
+ * A value type that accepts a list of [Path] elements joined with system path separator into a single string.
+ *
+ * Example: `"/usr/bin:/usr/local/bin"` (Unix) or `"C:\bin;D:\bin"` (Windows)
+ */
+@Serializable
+class SearchPathType : KotlinArgumentValueType<List<Path>> {
+    override val defaultValue: ReleaseDependent<List<Path>?> = ReleaseDependent(null)
+    override val isNullable: ReleaseDependent<Boolean> = ReleaseDependent(true)
+
+    override fun stringRepresentation(value: List<Path>?): String? {
+        if (value == null) return null
+
+        return "\"${value.joinToString($$"${File.pathSeparator}") { it.absolutePathStringOrThrow() }}\""
+    }
+}
+
+/**
+ * A value type that accepts a list of [Path] elements.
+ */
+@Serializable
+class PathListType : KotlinArgumentValueType<List<Path>> {
+    override val defaultValue: ReleaseDependent<List<Path>?> = ReleaseDependent(emptyList())
+    override val isNullable: ReleaseDependent<Boolean> = ReleaseDependent(false)
+
+    override fun stringRepresentation(value: List<Path>?): String? {
+        if (value == null) return null
+
+        return value.joinToString { it.absolutePathStringOrThrow().valueOrNullStringLiteral }
+    }
+}
+
+/**
+ * A value which accepts [AnnotationDefaultTargetMode] type.
+ */
+@Serializable
+class AnnotationDefaultTargetModeType : EnumType<AnnotationDefaultTargetMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<AnnotationDefaultTargetMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [NameBasedDestructuringMode] type.
+ */
+@Serializable
+class NameBasedDestructuringModeType : EnumType<NameBasedDestructuringMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<NameBasedDestructuringMode?> = ReleaseDependent(null)
+}
+
+/**
+ * A value which accepts [VerifyIrMode] type.
+ */
+@Serializable
+class VerifyIrModeType : EnumType<VerifyIrMode>(ReleaseDependent(true)) {
+    override val defaultValue: ReleaseDependent<VerifyIrMode?> = ReleaseDependent(null)
 }
 
 private val String?.valueOrNullStringLiteral: String

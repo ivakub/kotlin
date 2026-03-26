@@ -478,8 +478,11 @@ enum class LanguageFeature(
     DisableMaxTypeDepthFromInitialConstraints(sinceVersion = KOTLIN_2_4, enabledInProgressiveMode = true, "KTLC-372"),
     JsAllowExportingSuspendFunctions(sinceVersion = KOTLIN_2_4, "KT-56281"),
     ImprovedResolutionInSecondaryConstructors(sinceVersion = KOTLIN_2_4, "KT-77275"),
+    ReportTypeVarianceConflictsInDnnAndFlexible(sinceVersion = KOTLIN_2_4, enabledInProgressiveMode = true, "KT-84743"),
     CacheLocalVariableScopes(sinceVersion = KOTLIN_2_4, "KT-68606"),
     ContextParameters(sinceVersion = KOTLIN_2_4, "KT-72222"),
+    PropertyParamAnnotationDefaultTargetMode(sinceVersion = KOTLIN_2_4, "KT-73255"),
+    AnnotationAllUseSiteTarget(sinceVersion = KOTLIN_2_4, "KT-73256"),
     OverloadResolutionSpecificityForEnhancedJvmPrimitiveWrappers(sinceVersion = KOTLIN_2_4, "KT-9182"),
     ForbidTypeAliasToCompilerRequiredAnnotation(KOTLIN_2_4, enabledInProgressiveMode = true, "KT-79369"),
     ForbidArrayLiteralsInNonAnnotationContexts(KOTLIN_2_4, enabledInProgressiveMode = true, "KTLC-369"),
@@ -489,7 +492,9 @@ enum class LanguageFeature(
     ForbidRootIdePackageInCli(KOTLIN_2_4, enabledInProgressiveMode = true, issue = "KT-81357"),
     ReportOptInUsageOnCompanionObjectAccesses(KOTLIN_2_4, enabledInProgressiveMode = true, issue = "KT-82524"),
     ChangedIntersectionWithRecursiveCapturedType(KOTLIN_2_4, issue = "KT-65059"),
+    FixedUninitializedEnumCompanionCheck(KOTLIN_2_4, issue = "KT-84860"),
     SkipHiddenObjectsInResolution(KOTLIN_2_4, issue = "KT-82555"),
+    NoDeprecationOnImportStatements(KOTLIN_2_4, issue = "KT-52673"),
     JvmEnhancedBridges(KOTLIN_2_4, "KT-82900"),
     DiscriminateNothingAsNullabilityConstraintInInference(KOTLIN_2_4, "KT-81948"),
     ResolveEqualsRhsInDependentContextWithCompletion(KOTLIN_2_4, "KT-81763"),
@@ -500,6 +505,7 @@ enum class LanguageFeature(
     AllowNamedCompanionForJsExport(sinceVersion = KOTLIN_2_4, issue = "KT-82128"),
     AllowInterfaceNestedClassesInJsExport(sinceVersion = KOTLIN_2_4, issue = "KT-84332"),
     NativeTestProcessorBeforeSerialization(KOTLIN_2_4, "KT-83807"),
+    JsAllowExportingValueClasses(sinceVersion = KOTLIN_2_4, "KT-72198"),
 
     // 2.5
 
@@ -511,6 +517,7 @@ enum class LanguageFeature(
     ForbidUpperBoundsViolationOnTypeOperatorAndParameterBounds(KOTLIN_2_5, enabledInProgressiveMode = true, "KTLC-358"),
     ForbidUselessTypeArgumentsIn25(sinceVersion = KOTLIN_2_5, enabledInProgressiveMode = true, "KTLC-390"),
     WrapContinuationForTailCallFunctions(KOTLIN_2_5, sinceApiVersion = ApiVersion.KOTLIN_2_5, "KT-74051"),
+    EagerLambdaAnalysis(sinceVersion = KOTLIN_2_5, "KT-51107"), // Do not hesitate to move it to KOTLIN_2_6 once it's introduced
 
     // End of 2.* language features --------------------------------------------------
 
@@ -572,10 +579,9 @@ enum class LanguageFeature(
     ExplicitContextArguments(sinceVersion = null, issue = "KT-81684"),
     JvmInlineMultiFieldValueClasses(sinceVersion = null, forcesPreReleaseBinaries = true, issue = NO_ISSUE_SPECIFIED),
     JavaSamConversionEqualsHashCode(sinceVersion = null, forcesPreReleaseBinaries = true, issue = NO_ISSUE_SPECIFIED),
-    PropertyParamAnnotationDefaultTargetMode(sinceVersion = null, "KT-73255"),
-    AnnotationAllUseSiteTarget(sinceVersion = null, "KT-73256"),
     ImplicitJvmExposeBoxed(sinceVersion = null, forcesPreReleaseBinaries = true, issue = "KT-73466"),
     AllowAnyAsAnActualTypeForExpectInterface(sinceVersion = null, issue = "KT-79308"),
+    CompanionBlocksAndExtensions(sinceVersion = null, issue = "KT-11968", forcesPreReleaseBinaries = true),
     NameBasedDestructuring(sinceVersion = null, "KT-19627"),
     DeprecateNameMismatchInShortDestructuringWithParentheses(sinceVersion = null, "KT-19627"),
     EnableNameBasedDestructuringShortForm(sinceVersion = null, "KT-19627"),
@@ -695,10 +701,6 @@ enum class LanguageVersion(val major: Int, val minor: Int) : DescriptionAware, L
     override val isUnsupported: Boolean
         get() = this < FIRST_SUPPORTED
 
-    // TODO: drop after KT-80590
-    val isJvmOnly: Boolean
-        get() = this == KOTLIN_1_9
-
     override val versionString: String = "$major.$minor"
 
     override fun toString() = versionString
@@ -712,18 +714,18 @@ enum class LanguageVersion(val major: Int, val minor: Int) : DescriptionAware, L
             str.split(".", "-").let { if (it.size >= 2) fromVersionString("${it[0]}.${it[1]}") else null }
 
         // Version status
-        //            1.0..1.8        1.9                       2.0             2.1..2.3    2.4..2.5
-        // Language:  UNSUPPORTED --> DEPRECATED (JVM-only) --> DEPRECATED ---> STABLE ---> EXPERIMENTAL
-        // API:       UNSUPPORTED --> DEPRECATED                           ---> STABLE ---> EXPERIMENTAL
+        //            1.0..1.9         2.0..2.1      2.2..2.4         2.5
+        // Language:  UNSUPPORTED --> DEPRECATED ---> STABLE ---> EXPERIMENTAL
+        // API:       UNSUPPORTED --> DEPRECATED ---> STABLE ---> EXPERIMENTAL
 
         @JvmField
-        val FIRST_API_SUPPORTED = KOTLIN_1_9
+        val FIRST_API_SUPPORTED = KOTLIN_2_0
 
         @JvmField
         val FIRST_SUPPORTED = KOTLIN_2_0
 
         @JvmField
-        val FIRST_NON_DEPRECATED = KOTLIN_2_1
+        val FIRST_NON_DEPRECATED = KOTLIN_2_2
 
         @JvmField
         val LATEST_STABLE = KOTLIN_2_4
@@ -743,7 +745,6 @@ interface LanguageOrApiVersion : DescriptionAware {
         get() = when {
             !isStable -> "$versionString (experimental)"
             isDeprecated -> "$versionString (deprecated)"
-            this is LanguageVersion && isJvmOnly -> "$versionString (deprecated, JVM only)"
             isUnsupported -> "$versionString (unsupported)"
             else -> versionString
         }

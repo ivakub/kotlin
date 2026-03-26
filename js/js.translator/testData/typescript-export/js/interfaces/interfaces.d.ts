@@ -8,6 +8,11 @@ declare namespace JS_TESTS {
         }
         interface ExportedParentInterface {
         }
+        interface ExternalInterfaceWithCompanion {
+        }
+        namespace ExternalInterfaceWithCompanion {
+            const x: string;
+        }
     }
     namespace foo {
         interface TestInterface {
@@ -174,6 +179,25 @@ declare namespace JS_TESTS {
         interface NRLeaf extends foo.MidClassic {
             leaf(): void;
             readonly __doNotUseOrImplementIt: foo.MidClassic["__doNotUseOrImplementIt"];
+        }
+        interface WithDefaultSuspend {
+            regularWithDefault(): string;
+            suspendWithDefault(): Promise<string>;
+            readonly __doNotUseOrImplementIt: {
+                readonly "foo.WithDefaultSuspend": unique symbol;
+            };
+        }
+        class WithDefaultSuspendImpl implements foo.WithDefaultSuspend {
+            constructor();
+            regularWithDefault(): string;
+            suspendWithDefault(): Promise<string>;
+            readonly __doNotUseOrImplementIt: foo.WithDefaultSuspend["__doNotUseOrImplementIt"];
+        }
+        namespace WithDefaultSuspendImpl {
+            /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
+            namespace $metadata$ {
+                const constructor: abstract new () => WithDefaultSuspendImpl;
+            }
         }
     }
 }

@@ -8,12 +8,10 @@ package org.jetbrains.kotlin.backend.konan
 import com.google.common.base.StandardSystemProperty
 import com.intellij.openapi.project.Project
 import org.jetbrains.kotlin.backend.common.legacyKlibReverseTopoSort
-import org.jetbrains.kotlin.backend.common.linkage.issues.UserVisibleIrModulesSupport
 import org.jetbrains.kotlin.backend.common.linkage.partial.partialLinkageConfig
 import org.jetbrains.kotlin.backend.konan.ir.BridgesPolicy
 import org.jetbrains.kotlin.backend.konan.objcexport.ObjCEntryPoints
 import org.jetbrains.kotlin.backend.konan.objcexport.readObjCEntryPoints
-import org.jetbrains.kotlin.backend.konan.serialization.KonanUserVisibleIrModulesSupport
 import org.jetbrains.kotlin.backend.konan.serialization.PartialCacheInfo
 import org.jetbrains.kotlin.backend.konan.util.systemCacheRootDirectory
 import org.jetbrains.kotlin.backend.konan.util.toObsoleteKind
@@ -340,11 +338,14 @@ class NativeSecondStageCompilationConfig(
         }
     } ?: false // Disabled by default because of KT-68928
 
+    val defaultForceNativeThreadStateForFunctions: Set<String> = setOf(
+            "org_jetbrains_skia_DirectContext__1nFlushAndSubmit", // KT-75895, KT-79384
+            "org_jetbrains_skia_Canvas__1nDrawPicture", // KT-84768, KT-79384
+    )
+
     val forceNativeThreadStateForFunctions: Set<String> =
             configuration.get(BinaryOptions.forceNativeThreadStateForFunctions)?.toSet()
-                    ?: setOf(
-                            "org_jetbrains_skia_DirectContext__1nFlushAndSubmit", // KT-75895, KT-79384
-                    )
+                    ?: defaultForceNativeThreadStateForFunctions
 
     val globalDataLazyInit: Boolean
         get() = configuration.get(BinaryOptions.globalDataLazyInit)?.also {
@@ -427,15 +428,6 @@ class NativeSecondStageCompilationConfig(
     }
 
     internal val externalDependenciesFile = configuration.externalDependencies?.let(::File)
-
-    internal val userVisibleIrModulesSupport = KonanUserVisibleIrModulesSupport(
-            externalDependenciesLoader = UserVisibleIrModulesSupport.ExternalDependenciesLoader.from(
-                    externalDependenciesFile = externalDependenciesFile,
-                    onMalformedExternalDependencies = { warningMessage ->
-                        configuration.report(CompilerMessageSeverity.STRONG_WARNING, warningMessage)
-                    }),
-            konanKlibDir = File(distribution.klib)
-    )
 
     val fullExportedNamePrefix: String
         get() = configuration.fullExportedNamePrefix ?: implicitModuleName
@@ -575,7 +567,7 @@ class NativeSecondStageCompilationConfig(
     private val userCacheFlavorString = buildString {
         appendCommonCacheFlavor()
         append("-user")
-        if (partialLinkageConfig.isEnabled) append("-pl")
+        append("-pl")
     }
 
     internal val systemCacheDirectory = File(distribution.systemCacheRootDirectory.absolutePath).child(systemCacheFlavorString).also { it.mkdirs() }
@@ -595,7 +587,7 @@ class NativeSecondStageCompilationConfig(
     internal val ignoreCacheReason = when {
         optimizationsEnabled -> "for optimized compilation"
         runtimeLogsEnabled -> "with runtime logs"
-        configuration.get(BinaryOptions.forceNativeThreadStateForFunctions) != null -> "with non-default forceNativeThreadStateForFunctions"
+        forceNativeThreadStateForFunctions != defaultForceNativeThreadStateForFunctions -> "with non-default forceNativeThreadStateForFunctions"
         else -> null
     }
 

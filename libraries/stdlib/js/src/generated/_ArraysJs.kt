@@ -833,6 +833,7 @@ public actual inline fun CharArray.copyInto(destination: CharArray, destinationO
  * 
  * @sample samples.collections.Arrays.CopyOfOperations.copyOf
  */
+@Deprecated("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN)
 @Suppress("NOTHING_TO_INLINE")
 public inline fun <T> Array<out T>.copyOf(): Array<T> {
     return this.asDynamic().slice()
@@ -843,10 +844,9 @@ public inline fun <T> Array<out T>.copyOf(): Array<T> {
  * 
  * @sample samples.collections.Arrays.CopyOfOperations.copyOf
  */
-@Deprecated("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN)
 @kotlin.internal.InlineOnly
 public actual inline fun <T> Array<T>.copyOf(): Array<T> {
-    return this.copyOf()
+    return this.asDynamic().slice()
 }
 
 /**
@@ -934,6 +934,7 @@ public actual fun CharArray.copyOf(): CharArray {
  * - If [newSize] is less than the size of the original array, the copy array is truncated to the [newSize].
  * - If [newSize] is greater than the size of the original array, the extra elements in the copy array are filled with `null` values.
  */
+@Deprecated("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN)
 public fun <T> Array<out T>.copyOf(newSize: Int): Array<T?> {
     require(newSize >= 0) { "Invalid new array size: $newSize." }
     return arrayCopyResize(this, newSize, null)
@@ -950,7 +951,14 @@ public fun <T> Array<out T>.copyOf(newSize: Int): Array<T?> {
  */
 public actual fun ByteArray.copyOf(newSize: Int): ByteArray {
     require(newSize >= 0) { "Invalid new array size: $newSize." }
-    return fillFrom(this, ByteArray(newSize))
+    val size = this.size
+    return when {
+        newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, ByteArray(newSize))
+        newSize > size -> ByteArray(newSize).also { copy ->
+            copy.asDynamic().set(this)
+        }
+        else -> this.asDynamic().slice(0, newSize)
+    }
 }
 
 /**
@@ -964,7 +972,14 @@ public actual fun ByteArray.copyOf(newSize: Int): ByteArray {
  */
 public actual fun ShortArray.copyOf(newSize: Int): ShortArray {
     require(newSize >= 0) { "Invalid new array size: $newSize." }
-    return fillFrom(this, ShortArray(newSize))
+    val size = this.size
+    return when {
+        newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, ShortArray(newSize))
+        newSize > size -> ShortArray(newSize).also { copy ->
+            copy.asDynamic().set(this)
+        }
+        else -> this.asDynamic().slice(0, newSize)
+    }
 }
 
 /**
@@ -978,7 +993,14 @@ public actual fun ShortArray.copyOf(newSize: Int): ShortArray {
  */
 public actual fun IntArray.copyOf(newSize: Int): IntArray {
     require(newSize >= 0) { "Invalid new array size: $newSize." }
-    return fillFrom(this, IntArray(newSize))
+    val size = this.size
+    return when {
+        newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, IntArray(newSize))
+        newSize > size -> IntArray(newSize).also { copy ->
+            copy.asDynamic().set(this)
+        }
+        else -> this.asDynamic().slice(0, newSize)
+    }
 }
 
 /**
@@ -990,9 +1012,18 @@ public actual fun IntArray.copyOf(newSize: Int): IntArray {
  * 
  * @sample samples.collections.Arrays.CopyOfOperations.resizedPrimitiveCopyOf
  */
+@OptIn(JsIntrinsic::class)
 public actual fun LongArray.copyOf(newSize: Int): LongArray {
     require(newSize >= 0) { "Invalid new array size: $newSize." }
-    return fillFrom(this, LongArray(newSize))
+    if (!isLongCompiledToBigInt()) return fillFrom(this, LongArray(newSize))
+    val size = this.size
+    return when {
+        newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, LongArray(newSize))
+        newSize > size -> LongArray(newSize).also { copy ->
+            copy.asDynamic().set(this)
+        }
+        else -> this.asDynamic().slice(0, newSize)
+    }
 }
 
 /**
@@ -1006,7 +1037,14 @@ public actual fun LongArray.copyOf(newSize: Int): LongArray {
  */
 public actual fun FloatArray.copyOf(newSize: Int): FloatArray {
     require(newSize >= 0) { "Invalid new array size: $newSize." }
-    return fillFrom(this, FloatArray(newSize))
+    val size = this.size
+    return when {
+        newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, FloatArray(newSize))
+        newSize > size -> FloatArray(newSize).also { copy ->
+            copy.asDynamic().set(this)
+        }
+        else -> this.asDynamic().slice(0, newSize)
+    }
 }
 
 /**
@@ -1020,7 +1058,14 @@ public actual fun FloatArray.copyOf(newSize: Int): FloatArray {
  */
 public actual fun DoubleArray.copyOf(newSize: Int): DoubleArray {
     require(newSize >= 0) { "Invalid new array size: $newSize." }
-    return fillFrom(this, DoubleArray(newSize))
+    val size = this.size
+    return when {
+        newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, DoubleArray(newSize))
+        newSize > size -> DoubleArray(newSize).also { copy ->
+            copy.asDynamic().set(this)
+        }
+        else -> this.asDynamic().slice(0, newSize)
+    }
 }
 
 /**
@@ -1048,7 +1093,15 @@ public actual fun BooleanArray.copyOf(newSize: Int): BooleanArray {
  */
 public actual fun CharArray.copyOf(newSize: Int): CharArray {
     require(newSize >= 0) { "Invalid new array size: $newSize." }
-    return withType("CharArray", fillFrom(this, CharArray(newSize)))
+    val size = this.size
+    val copy = when {
+        newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, CharArray(newSize))
+        newSize > size -> CharArray(newSize).also { copy ->
+            copy.asDynamic().set(this)
+        }
+        else -> this.asDynamic().slice(0, newSize)
+    }
+    return withType("CharArray", copy)
 }
 
 /**
@@ -1060,10 +1113,9 @@ public actual fun CharArray.copyOf(newSize: Int): CharArray {
  * 
  * @sample samples.collections.Arrays.CopyOfOperations.resizingCopyOf
  */
-@Deprecated("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN)
-@kotlin.internal.InlineOnly
-public actual inline fun <T> Array<T>.copyOf(newSize: Int): Array<T?> {
-    return this.copyOf(newSize)
+public actual fun <T> Array<T>.copyOf(newSize: Int): Array<T?> {
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
+    return arrayCopyResize(this, newSize, null)
 }
 
 /**
@@ -1075,6 +1127,7 @@ public actual inline fun <T> Array<T>.copyOf(newSize: Int): Array<T?> {
  * @throws IndexOutOfBoundsException if [fromIndex] is less than zero or [toIndex] is greater than the size of this array.
  * @throws IllegalArgumentException if [fromIndex] is greater than [toIndex].
  */
+@Deprecated("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN)
 public fun <T> Array<out T>.copyOfRange(fromIndex: Int, toIndex: Int): Array<T> {
     AbstractList.checkRangeIndexes(fromIndex, toIndex, size)
     return this.asDynamic().slice(fromIndex, toIndex)
@@ -1089,10 +1142,9 @@ public fun <T> Array<out T>.copyOfRange(fromIndex: Int, toIndex: Int): Array<T> 
  * @throws IndexOutOfBoundsException if [fromIndex] is less than zero or [toIndex] is greater than the size of this array.
  * @throws IllegalArgumentException if [fromIndex] is greater than [toIndex].
  */
-@Deprecated("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN)
-@kotlin.internal.InlineOnly
-public actual inline fun <T> Array<T>.copyOfRange(fromIndex: Int, toIndex: Int): Array<T> {
-    return this.copyOfRange(fromIndex, toIndex)
+public actual fun <T> Array<T>.copyOfRange(fromIndex: Int, toIndex: Int): Array<T> {
+    AbstractList.checkRangeIndexes(fromIndex, toIndex, size)
+    return this.asDynamic().slice(fromIndex, toIndex)
 }
 
 /**
@@ -1356,6 +1408,7 @@ public actual fun CharArray.fill(element: Char, fromIndex: Int = 0, toIndex: Int
 /**
  * Returns an array containing all elements of the original array and then the given [element].
  */
+@Deprecated("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN)
 @Suppress("NOTHING_TO_INLINE")
 public inline operator fun <T> Array<out T>.plus(element: T): Array<T> {
     return this.asDynamic().concat(arrayOf(element))
@@ -1364,10 +1417,9 @@ public inline operator fun <T> Array<out T>.plus(element: T): Array<T> {
 /**
  * Returns an array containing all elements of the original array and then the given [element].
  */
-@Deprecated("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN)
 @kotlin.internal.InlineOnly
 public actual inline operator fun <T> Array<T>.plus(element: T): Array<T> {
-    return this.plus(element)
+    return this.asDynamic().concat(arrayOf(element))
 }
 
 /**
@@ -1437,6 +1489,7 @@ public actual inline operator fun CharArray.plus(element: Char): CharArray {
 /**
  * Returns an array containing all elements of the original array and then all elements of the given [elements] collection.
  */
+@Deprecated("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN)
 public operator fun <T> Array<out T>.plus(elements: Collection<T>): Array<T> {
     return arrayPlusCollection(this, elements)
 }
@@ -1444,10 +1497,8 @@ public operator fun <T> Array<out T>.plus(elements: Collection<T>): Array<T> {
 /**
  * Returns an array containing all elements of the original array and then all elements of the given [elements] collection.
  */
-@Deprecated("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN)
-@kotlin.internal.InlineOnly
-public actual inline operator fun <T> Array<T>.plus(elements: Collection<T>): Array<T> {
-    return this.plus(elements)
+public actual operator fun <T> Array<T>.plus(elements: Collection<T>): Array<T> {
+    return arrayPlusCollection(this, elements)
 }
 
 /**
@@ -1533,6 +1584,7 @@ public actual operator fun CharArray.plus(elements: Collection<Char>): CharArray
 /**
  * Returns an array containing all elements of the original array and then all elements of the given [elements] array.
  */
+@Deprecated("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN)
 @Suppress("NOTHING_TO_INLINE")
 public inline operator fun <T> Array<out T>.plus(elements: Array<out T>): Array<T> {
     return this.asDynamic().concat(elements)
@@ -1541,10 +1593,9 @@ public inline operator fun <T> Array<out T>.plus(elements: Array<out T>): Array<
 /**
  * Returns an array containing all elements of the original array and then all elements of the given [elements] array.
  */
-@Deprecated("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN)
 @kotlin.internal.InlineOnly
 public actual inline operator fun <T> Array<T>.plus(elements: Array<out T>): Array<T> {
-    return this.plus(elements)
+    return this.asDynamic().concat(elements)
 }
 
 /**
@@ -1614,6 +1665,7 @@ public actual inline operator fun CharArray.plus(elements: CharArray): CharArray
 /**
  * Returns an array containing all elements of the original array and then the given [element].
  */
+@Deprecated("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN)
 @Suppress("NOTHING_TO_INLINE")
 public inline fun <T> Array<out T>.plusElement(element: T): Array<T> {
     return this.asDynamic().concat(arrayOf(element))
@@ -1622,10 +1674,9 @@ public inline fun <T> Array<out T>.plusElement(element: T): Array<T> {
 /**
  * Returns an array containing all elements of the original array and then the given [element].
  */
-@Deprecated("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN)
 @kotlin.internal.InlineOnly
 public actual inline fun <T> Array<T>.plusElement(element: T): Array<T> {
-    return this.plusElement(element)
+    return this.asDynamic().concat(arrayOf(element))
 }
 
 /**

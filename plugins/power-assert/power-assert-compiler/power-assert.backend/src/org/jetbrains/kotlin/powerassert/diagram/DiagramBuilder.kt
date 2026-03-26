@@ -22,8 +22,6 @@ package org.jetbrains.kotlin.powerassert.diagram
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.kotlin.ir.builders.*
-import org.jetbrains.kotlin.ir.builders.irGet
-import org.jetbrains.kotlin.ir.builders.irTemporary
 import org.jetbrains.kotlin.ir.declarations.IrVariable
 import org.jetbrains.kotlin.ir.expressions.IrContainerExpression
 import org.jetbrains.kotlin.ir.expressions.IrExpression
@@ -31,14 +29,16 @@ import org.jetbrains.kotlin.ir.expressions.IrGetValue
 import org.jetbrains.kotlin.ir.expressions.IrWhen
 import org.jetbrains.kotlin.ir.util.deepCopyWithSymbols
 import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
+import org.jetbrains.kotlin.powerassert.POWER_ASSERT_BLOCK
+import org.jetbrains.kotlin.powerassert.POWER_ASSERT_TEMPORARY
 
 fun IrBuilderWithScope.buildDiagramNesting(
     sourceFile: SourceFile,
     root: Node,
-    variables: PersistentList<IrTemporaryVariable> = persistentListOf(),
-    call: IrBlockBuilder.(IrExpression, PersistentList<IrTemporaryVariable>) -> IrExpression,
+    variables: PersistentList<IrDiagramVariable> = persistentListOf(),
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
 ): IrExpression {
-    return irBlock {
+    return irBlock(origin = POWER_ASSERT_BLOCK) {
         +buildExpression(sourceFile, root, variables) { argument, subStack ->
             call(argument, subStack)
         }
@@ -48,16 +48,17 @@ fun IrBuilderWithScope.buildDiagramNesting(
 private fun IrBlockBuilder.buildExpression(
     sourceFile: SourceFile,
     node: Node,
-    variables: PersistentList<IrTemporaryVariable>,
-    call: IrBlockBuilder.(IrExpression, PersistentList<IrTemporaryVariable>) -> IrExpression,
+    variables: PersistentList<IrDiagramVariable>,
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
 ): IrExpression = when (node) {
-    is ConstantNode -> add(node, variables, call)
+    is SyntheticNode -> add(node, variables, call)
+    is ConstantNode -> add(sourceFile, node, variables, call)
     is HiddenNode -> add(node, variables, call)
     is ExpressionNode -> add(sourceFile, node, variables, call)
     is ChainNode -> nest(sourceFile, node, index = 0, variables, call)
     is WhenNode -> nest(sourceFile, node, index = 0, variables, call)
     is ElvisNode -> nest(sourceFile, node, index = 0, variables, call)
-    is RootNode -> error("Unsupported node type=$node")
+    is RootNode<*> -> error("Unsupported node type=$node")
 }
 
 /**
@@ -72,9 +73,9 @@ private fun IrBlockBuilder.buildExpression(
  * ```
  */
 private fun IrBlockBuilder.add(
-    node: ConstantNode,
-    variables: PersistentList<IrTemporaryVariable>,
-    call: IrBlockBuilder.(IrExpression, PersistentList<IrTemporaryVariable>) -> IrExpression,
+    node: SyntheticNode,
+    variables: PersistentList<IrDiagramVariable>,
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
 ): IrExpression {
     val expression = node.expression
     val transformer = IrTemporaryExtractionTransformer(this@add, variables)
@@ -91,22 +92,52 @@ private fun IrBlockBuilder.add(
  *
  * ```
  * val tmp0 = a
+ * val result = call(tmp0, <diagram maybe with tmp0>)
+ * ```
+ */
+private fun IrBlockBuilder.add(
+    sourceFile: SourceFile,
+    node: ConstantNode,
+    variables: PersistentList<IrDiagramVariable>,
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
+): IrExpression {
+    val expression = node.expression
+    val sourceRangeInfo = sourceFile.getSourceRangeInfo(expression)
+    val text = sourceFile.getText(sourceRangeInfo)
+
+    val transformer = IrTemporaryExtractionTransformer(this@add, variables)
+    val copy = expression.deepCopyWithSymbols(scope.getLocalDeclarationParent()).transform(transformer, null)
+
+    val temporary = irTemporary(copy, nameHint = "Explain", origin = POWER_ASSERT_TEMPORARY)
+    val variable = IrDiagramVariable.Displayable(temporary, expression, sourceRangeInfo, text, literal = true)
+    return call(irGet(temporary), variables.add(variable))
+}
+
+/**
+ * ```
+ * val result = call(a)
+ * ```
+ *
+ * Should be transformed into:
+ *
+ * ```
+ * val tmp0 = a
  * val result = call(tmp0, <diagram without tmp0>)
  * ```
  */
 private fun IrBlockBuilder.add(
     node: HiddenNode,
-    variables: PersistentList<IrTemporaryVariable>,
-    call: IrBlockBuilder.(IrExpression, PersistentList<IrTemporaryVariable>) -> IrExpression,
+    variables: PersistentList<IrDiagramVariable>,
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
 ): IrExpression {
     val expression = node.expression
 
     val transformer = IrTemporaryExtractionTransformer(this@add, variables)
     val copy = expression.deepCopyWithSymbols(scope.getLocalDeclarationParent()).transform(transformer, null)
 
-    val variable = irTemporary(copy, nameHint = "PowerAssertSynthesized")
-    val newVariables = variables.add(IrTemporaryVariable.Hidden(variable, expression))
-    return call(irGet(variable), newVariables)
+    val temporary = irTemporary(copy, nameHint = "Explain", origin = POWER_ASSERT_TEMPORARY)
+    val variable = IrDiagramVariable.Hidden(temporary, expression)
+    return call(irGet(temporary), variables.add(variable))
 }
 
 /**
@@ -124,8 +155,8 @@ private fun IrBlockBuilder.add(
 private fun IrBlockBuilder.add(
     sourceFile: SourceFile,
     node: ExpressionNode,
-    variables: PersistentList<IrTemporaryVariable>,
-    call: IrBlockBuilder.(IrExpression, PersistentList<IrTemporaryVariable>) -> IrExpression,
+    variables: PersistentList<IrDiagramVariable>,
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
 ): IrExpression {
     val expression = node.expression
     val sourceRangeInfo = sourceFile.getSourceRangeInfo(expression)
@@ -134,9 +165,9 @@ private fun IrBlockBuilder.add(
     val transformer = IrTemporaryExtractionTransformer(this, variables)
     val copy = expression.deepCopyWithSymbols(scope.getLocalDeclarationParent()).transform(transformer, null)
 
-    val variable = irTemporary(copy, nameHint = "PowerAssertSynthesized")
-    val newVariables = variables.add(IrTemporaryVariable.Displayable(variable, expression, sourceRangeInfo, text))
-    return call(irGet(variable), newVariables)
+    val temporary = irTemporary(copy, nameHint = "Explain", origin = POWER_ASSERT_TEMPORARY)
+    val variable = IrDiagramVariable.Displayable(temporary, expression, sourceRangeInfo, text, literal = false)
+    return call(irGet(temporary), variables.add(variable))
 }
 
 /**
@@ -159,8 +190,8 @@ private fun IrBlockBuilder.nest(
     sourceFile: SourceFile,
     node: ChainNode,
     index: Int,
-    variables: PersistentList<IrTemporaryVariable>,
-    call: IrBlockBuilder.(IrExpression, PersistentList<IrTemporaryVariable>) -> IrExpression,
+    variables: PersistentList<IrDiagramVariable>,
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
 ): IrExpression {
     val children = node.children
     val child = children[index]
@@ -203,8 +234,8 @@ private fun IrBlockBuilder.nest(
     sourceFile: SourceFile,
     node: WhenNode,
     index: Int,
-    variables: PersistentList<IrTemporaryVariable>,
-    call: IrBlockBuilder.(IrExpression, PersistentList<IrTemporaryVariable>) -> IrExpression,
+    variables: PersistentList<IrDiagramVariable>,
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
 ): IrExpression {
     class BranchOptimizer(private val branchIndex: Int) : IrElementTransformerVoid() {
         override fun visitWhen(expression: IrWhen): IrExpression {
@@ -311,8 +342,8 @@ private fun IrBlockBuilder.nest(
     sourceFile: SourceFile,
     node: ElvisNode,
     index: Int,
-    variables: PersistentList<IrTemporaryVariable>,
-    call: IrBlockBuilder.(IrExpression, PersistentList<IrTemporaryVariable>) -> IrExpression,
+    variables: PersistentList<IrDiagramVariable>,
+    call: IrBlockBuilder.(IrExpression, PersistentList<IrDiagramVariable>) -> IrExpression,
 ): IrExpression {
     class ElvisOptimizer : IrElementTransformerVoid() {
         private val transformer = IrTemporaryExtractionTransformer(this@nest, variables)

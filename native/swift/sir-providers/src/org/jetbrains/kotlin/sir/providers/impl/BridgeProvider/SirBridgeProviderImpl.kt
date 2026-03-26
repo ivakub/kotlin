@@ -109,9 +109,11 @@ internal fun isSupported(type: SirType): Boolean = when (type) {
         declarationSupported && type.typeArguments.all { isSupported(it) }
     }
     is SirFunctionalType -> isSupported(type.returnType) && type.parameterTypes.all { isSupported(it) }
-    is SirExistentialType -> type.protocols.all {
-        it == KotlinRuntimeSupportModule.kotlinBridgeable ||
-                it.kaSymbolOrNull<KaClassSymbol>()?.sirAvailability() is SirAvailability.Available
+    is SirTypedFlowType -> isSupported(type.elementType)
+    is SirExistentialType -> type.protocols.all { (protocol, typeArguments) ->
+        val protocolSupported = protocol == KotlinRuntimeSupportModule.kotlinBridgeable ||
+                protocol.kaSymbolOrNull<KaClassSymbol>()?.sirAvailability() is SirAvailability.Available
+        protocolSupported && typeArguments.all { isSupported(it) }
     }
     else -> false
 }
@@ -137,7 +139,11 @@ public interface BridgeFunctionBuilder {
 public interface BridgeFunctionProxy {
     context(sir: SirSession)
     public fun createSirBridges(kotlinCall: BridgeFunctionBuilder.() -> String): List<SirBridge>
+
+    context(session: SirSession)
     public fun createSwiftInvocation(resultTransformer: ((String) -> String)?): List<String>
+
+    context(session: SirSession)
     public fun argumentsForInvocation(): List<String>
 }
 
@@ -156,31 +162,31 @@ private class BridgeFunctionDescriptor(
     val kotlinBridgeName = bridgeDeclarationName(baseBridgeName, parameters, typeNamer)
     val cBridgeName = kotlinBridgeName
 
+    context(session: SirSession)
     val allParameters
         get() = listOfNotNull(selfParameter) + parameters + listOfNotNull(errorParameter.takeIf { !isAsync }) +
                 (asyncParameters?.toList() ?: emptyList())
 
-    val asyncParameters: Triple<BridgedParameter.In, BridgedParameter.In, BridgedParameter.In>? by lazy {
-        isAsync.ifTrue {
-            Triple(
-                BridgedParameter.In(
-                    name = "continuation",
-                    bridge = Bridge.AsContravariantBlock(parameters = listOf(returnType), returnType = Bridge.AsOutVoid)
-                ),
-                BridgedParameter.In(
-                    name = "exception",
-                    bridge = Bridge.AsContravariantBlock(parameters = listOfNotNull(errorParameter?.bridge), returnType = Bridge.AsOutVoid)
-                ),
-                BridgedParameter.In(
-                    name = "cancellation",
-                    bridge = Bridge.AsObject(
-                        swiftType = KotlinCoroutineSupportModule.swiftJob.nominalType(),
-                        kotlinType = KotlinType.KotlinObject,
-                        cType = CType.Object,
-                    )
-                ),
-            )
-        }
+    context(session: SirSession)
+    val asyncParameters: Triple<BridgedParameter.In, BridgedParameter.In, BridgedParameter.In>? get() = isAsync.ifTrue {
+        Triple(
+            BridgedParameter.In(
+                name = "continuation",
+                bridge = Bridge.AsContravariantBlock(parameters = listOf(returnType), returnType = Bridge.AsVoid)
+            ),
+            BridgedParameter.In(
+                name = "exception",
+                bridge = Bridge.AsContravariantBlock(parameters = listOfNotNull(errorParameter?.bridge), returnType = Bridge.AsVoid)
+            ),
+            BridgedParameter.In(
+                name = "cancellation",
+                bridge = Bridge.AsObject(
+                    swiftType = KotlinCoroutineSupportModule.swiftJob.nominalType(),
+                    kotlinType = KotlinType.KotlinObject,
+                    cType = CType.Object,
+                )
+            ),
+        )
     }
 
     override val name
@@ -260,6 +266,7 @@ private class BridgeFunctionDescriptor(
         }.distinct()
     }
 
+    context(session: SirSession)
     override fun createSwiftInvocation(resultTransformer: ((String) -> String)?): List<String> = buildList {
         val descriptor = this@BridgeFunctionDescriptor
         val contextParameters = descriptor.contextParameters
@@ -283,7 +290,8 @@ private class BridgeFunctionDescriptor(
         }
     }
 
-    override fun argumentsForInvocation(): List<String> = allParameters.filter { it.isRenderable }.map {
+    context(session: SirSession)
+    override fun argumentsForInvocation(): List<String> = allParameters.map {
         it.name.takeIf { it == "self" } ?: it.name.swiftIdentifier
     }
 }
@@ -306,6 +314,7 @@ private fun bridgeDeclarationName(bridgeName: String, parameterBridges: List<Bri
     return result
 }
 
+context(session: SirSession)
 private fun BridgeFunctionDescriptor.createKotlinBridge(
     typeNamer: SirTypeNamer,
     buildCallSite: BridgeFunctionDescriptor.() -> String,
@@ -317,24 +326,23 @@ private fun BridgeFunctionDescriptor.createKotlinBridge(
         // As we can't return multiple types, we use native pointer instead
         else -> KotlinType.KotlinObject
     }
-    add(
-        "public fun $kotlinBridgeName(${
-            allParameters.filter { it.isRenderable && it.bridge.typeList.isNotEmpty() }.joinToString {
-                val bridge = it.bridge
-                val identifier = it.name.kotlinIdentifier
-                if (bridge.typeList.size > 1) {
-                    var index = 0
-                    bridge.typeList.joinToString { (kotlinType, _) ->
-                        index++
-                        "${identifier}_$index: ${kotlinType.repr}"
-                    }
-                } else {
-                    val typeRepresentation = bridge.typeList.single().kotlinType.repr
-                    "$identifier: $typeRepresentation"
-                }
+
+    val parameters = allParameters.filter { it.bridge.typeList.isNotEmpty() }.joinToString {
+        val bridge = it.bridge
+        val identifier = it.name.kotlinIdentifier
+        if (bridge.typeList.size > 1) {
+            var index = 0
+            bridge.typeList.joinToString { (kotlinType, _) ->
+                index++
+                "${identifier}_$index: ${kotlinType.repr}"
             }
-        }): ${kotlinReturnType.repr} {"
-    )
+        } else {
+            val typeRepresentation = bridge.typeList.single().kotlinType.repr
+            "$identifier: $typeRepresentation"
+        }
+    }
+
+    add("public fun $kotlinBridgeName($parameters): ${kotlinReturnType.repr} {")
     val indent = "    "
 
     allParameters.forEach {
@@ -363,8 +371,6 @@ private fun BridgeFunctionDescriptor.createKotlinBridge(
             }.alsoCancel(__${cancellation.name.kotlinIdentifier})
             """.trimIndent().prependIndent(indent)
         )
-    } else if (returnType.swiftType.isVoid && errorParameter == null) {
-        add("${indent}$callSite")
     } else {
         if (errorParameter != null) {
             // TODO: is it correct to use the first type only here?
@@ -372,7 +378,7 @@ private fun BridgeFunctionDescriptor.createKotlinBridge(
             add(
                 """
             try {
-                val $resultName = $callSite
+                val $resultName = run { $callSite }
                 return ${returnType.inKotlinSources.kotlinToSwift(typeNamer, resultName)}
             } catch (error: Throwable) {
                 __${errorParameter.name}.value = StableRef.create(error).asCPointer()
@@ -381,21 +387,23 @@ private fun BridgeFunctionDescriptor.createKotlinBridge(
             """.trimIndent().prependIndent(indent)
             )
         } else {
-            add("${indent}val $resultName = $callSite")
+            add("${indent}val $resultName = run { $callSite }")
             add("${indent}return ${returnType.inKotlinSources.kotlinToSwift(typeNamer, resultName)}")
         }
     }
     add("}")
 }
 
+context(session: SirSession)
 private fun BridgeFunctionDescriptor.swiftInvocationLineForCBridge(typeNamer: SirTypeNamer): String {
-    val parameters = allParameters.filter { it.isRenderable }.joinToString {
+    val parameters = allParameters.joinToString {
         // We fix ugly `self` escaping here. This is the only place we'd otherwise need full support for swift's contextual keywords
         it.bridge.inSwiftSources.swiftToKotlin(typeNamer, it.name.takeIf { it == "self" } ?: it.name.swiftIdentifier)
     }
     return "$cBridgeName($parameters)"
 }
 
+context(session: SirSession)
 private fun BridgeFunctionDescriptor.swiftLinesForCBridgeCallAndTransformation(typeNamer: SirTypeNamer): List<String> {
     val swiftInvocation = swiftInvocationLineForCBridge(typeNamer)
     if (returnType.typeList.size <= 1) {
@@ -407,6 +415,7 @@ private fun BridgeFunctionDescriptor.swiftLinesForCBridgeCallAndTransformation(t
     }
 }
 
+context(session: SirSession)
 private fun BridgeFunctionDescriptor.swiftAsyncCall(typeNamer: SirTypeNamer): String {
     val (continuation, exception, cancellation) = asyncParameters ?: error("Async function must have a continuation & cancellation")
     val errorParameter = errorParameter ?: error("Async function must have an error parameter")
@@ -425,7 +434,7 @@ private fun BridgeFunctionDescriptor.swiftAsyncCall(typeNamer: SirTypeNamer): St
                         }
                         ${cancellation.name.swiftIdentifier} = ${cancellation.bridge.swiftType.swiftName}(currentTask!)
                         
-                        let _: () = ${swiftInvocationLineForCBridge(typeNamer).prependIndentToTrailingLines(indent)}
+                        let _: Bool = ${swiftInvocationLineForCBridge(typeNamer).prependIndentToTrailingLines(indent)}
                     }            
                 }
             } onCancel: {
@@ -435,6 +444,7 @@ private fun BridgeFunctionDescriptor.swiftAsyncCall(typeNamer: SirTypeNamer): St
     """.trimIndent()
 }
 
+context(session: SirSession)
 private fun BridgeFunctionDescriptor.cDeclaration() = buildString {
     val returnTypeBridge = returnType.takeIf { !isAsync } ?: Bridge.AsVoid
     val returnType = when {
@@ -448,7 +458,7 @@ private fun BridgeFunctionDescriptor.cDeclaration() = buildString {
         returnType.render(buildString {
             append(cBridgeName)
             append("(")
-            allParameters.filter { it.isRenderable && it.bridge.typeList.isNotEmpty() }.joinTo(this) {
+            allParameters.filter { it.bridge.typeList.isNotEmpty() }.joinTo(this) {
                 val bridge = it.bridge
                 if (bridge.typeList.size > 1) {
                     var index = 0

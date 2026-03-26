@@ -72,7 +72,7 @@ plugins {
     alias(libs.plugins.gradle.node) apply false
     id("nodejs-cache-redirector-configuration")
     id("gradle-plugins-documentation") apply false
-    id("com.autonomousapps.dependency-analysis") version "3.4.0"
+    id("com.autonomousapps.dependency-analysis") version "3.6.1"
     id("project-tests-convention") apply false
     id("test-data-manager-root")
 }
@@ -131,7 +131,7 @@ if (!project.hasProperty("versions.kotlin-native")) {
     } else if (kotlinBuildProperties.isKotlinNativeEnabled.get()) {
         kotlinBuildProperties.defaultSnapshotVersion.get()
     } else {
-        "2.4.0-dev-3656"
+        "2.4.0-dev-6762"
     }
 }
 
@@ -219,7 +219,6 @@ val commonCompilerModules = arrayOf(
     ":native:binary-options",
     ":native:kotlin-native-utils",
     ":compiler:build-tools:kotlin-build-statistics",
-    ":compiler:build-tools:kotlin-build-tools-api",
     ":js:js.config",
     ":js:js.frontend.common",
     ":wasm:wasm.config",
@@ -395,6 +394,7 @@ val projectsUsedInIntelliJKotlinPlugin =
                 ":kotlin-scripting-compiler",
                 ":kotlin-gradle-statistics",
                 ":jps:jps-common",
+                ":compiler:build-tools:kotlin-build-tools-api",
             ) +
             arrayOf(
                 ":compiler:ir.serialization.native",
@@ -775,6 +775,7 @@ tasks {
             ":native",
             ":libraries:tools:analysis-api-based-klib-reader:testProject",
             ":plugins:plugin-sandbox:plugin-annotations",
+            ":kotlin-power-assert-runtime",
         )
         allprojects
             .filter {
@@ -947,19 +948,8 @@ tasks {
         dependsOn(":kotlin-main-kts-test:test")
     }
 
-    register("scriptingK1JvmTest") {
-        dependsOn(":kotlin-scripting-compiler:testWithK1")
-        dependsOn(":kotlin-scripting-jvm-host-test:testWithK1")
-        dependsOn(":kotlin-main-kts-test:testWithK1")
-        dependsOn(":kotlin-scripting-jsr223-test:test")
-        dependsOn(":kotlin-scripting-jsr223-test:embeddableTest")
-        dependsOn(":kotlin-scripting-ide-services-test:test")
-        dependsOn(":kotlin-scripting-ide-services-test:embeddableTest")
-    }
-
     register("scriptingTest") {
         dependsOn("scriptingJvmTest")
-        dependsOn("scriptingK1JvmTest")
     }
 
     register("compilerTest") {
@@ -979,6 +969,7 @@ tasks {
         dependsOn(":compiler:arguments:check")
         dependsOn(":compiler:multiplatform-parsing:jvmTest")
         dependsOn(":compiler:fir:modularized-tests:test")
+        dependsOn(":compiler:util:test")
     }
 
     register("miscTest") {

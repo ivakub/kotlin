@@ -1,5 +1,5 @@
  /*
- * Copyright 2010-2020 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
@@ -518,6 +518,7 @@ object ArrayOps : TemplateGroupBase() {
             if (covariant) {
                 returns("Array<T>")
                 inline(suppressWarning = true)
+                deprecate(Deprecation("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN))
                 body { """return this.asDynamic().concat(arrayOf(element))""" }
                 return@builder
             }
@@ -532,8 +533,7 @@ object ArrayOps : TemplateGroupBase() {
             }
             on(Platform.JS) {
                 inlineOnly()
-                deprecate(Deprecation("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN))
-                body { """return this.plusElement(element)""" }
+                body { """return this.asDynamic().concat(arrayOf(element))""" }
             }
         }
     }
@@ -554,6 +554,7 @@ object ArrayOps : TemplateGroupBase() {
             if (covariant) {
                 returns("Array<T>")
                 inline(suppressWarning = true)
+                deprecate(Deprecation("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN))
                 body { "return this.asDynamic().concat(arrayOf(element))" }
                 return@builderWith
             }
@@ -590,8 +591,7 @@ object ArrayOps : TemplateGroupBase() {
                     }
                     specialFor(InvariantArraysOfObjects) {
                         inlineOnly()
-                        deprecate(Deprecation("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN))
-                        body { "return this.plus(element)" }
+                        body { "return this.asDynamic().concat(arrayOf(element))" }
                     }
                 }
                 on(Platform.Native) {
@@ -624,6 +624,7 @@ object ArrayOps : TemplateGroupBase() {
 
             if (covariant) {
                 returns("Array<T>")
+                deprecate(Deprecation("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN))
                 body { "return arrayPlusCollection(this, elements)" }
                 return@builder
             }
@@ -666,9 +667,7 @@ object ArrayOps : TemplateGroupBase() {
                         """
                     }
                     specialFor(InvariantArraysOfObjects) {
-                        inlineOnly()
-                        deprecate(Deprecation("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN))
-                        body { "return this.plus(elements)" }
+                        body { "return arrayPlusCollection(this, elements)" }
                     }
                 }
                 on(Platform.Native) {
@@ -702,6 +701,7 @@ object ArrayOps : TemplateGroupBase() {
                 signature("plus(elements: Array<out T>)", notForSorting = true)
                 returns("Array<T>")
                 inline(suppressWarning = true)
+                deprecate(Deprecation("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN))
                 body { """return this.asDynamic().concat(elements)""" }
                 return@builder
             }
@@ -731,8 +731,7 @@ object ArrayOps : TemplateGroupBase() {
                     inline(suppressWarning = true)
                     specialFor(InvariantArraysOfObjects) {
                         inlineOnly()
-                        deprecate(Deprecation("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN))
-                        body { "return this.plus(elements)" }
+                        body { """return this.asDynamic().concat(elements)""" }
                     }
                     specialFor(ArraysOfPrimitives) {
                         body { """return primitiveArrayConcat(this, elements)""" }
@@ -884,6 +883,7 @@ object ArrayOps : TemplateGroupBase() {
             val rangeCheck = "AbstractList.checkRangeIndexes(fromIndex, toIndex, size)"
             if (covariant) {
                 returns("Array<T>")
+                deprecate(Deprecation("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN))
                 body { "return this.asDynamic().slice(fromIndex, toIndex)" }
                 body { rangeCheck + "\n" + body }
                 return@builderWith
@@ -903,9 +903,8 @@ object ArrayOps : TemplateGroupBase() {
                             body { "return longCopyOfRange(this, fromIndex, toIndex)" }
                         }
                         null -> {
-                            inlineOnly()
-                            deprecate(Deprecation("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN))
-                            body { "return this.copyOfRange(fromIndex, toIndex)" }
+                            body { "return this.asDynamic().slice(fromIndex, toIndex)" }
+                            body { rangeCheck + "\n" + body }
                             return@on
                         }
                         else -> {
@@ -997,6 +996,7 @@ object ArrayOps : TemplateGroupBase() {
             if (covariant) {
                 returns("Array<T>")
                 inline(suppressWarning = true)
+                deprecate(Deprecation("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN))
                 body { "return this.asDynamic().slice()" }
                 return@builder
             }
@@ -1014,8 +1014,7 @@ object ArrayOps : TemplateGroupBase() {
                     when (primitive) {
                         null -> {
                             inlineOnly()
-                            deprecate(Deprecation("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN))
-                            body { "return this.copyOf()" }
+                            body { "return this.asDynamic().slice()" }
                         }
                         PrimitiveType.Long -> {
                             annotation("@OptIn(JsIntrinsic::class)")
@@ -1060,6 +1059,7 @@ object ArrayOps : TemplateGroupBase() {
 
             if (covariant) {
                 returns("Array<T?>")
+                deprecate(Deprecation("Provided for binary-compatibility matching", level = DeprecationLevel.HIDDEN))
                 body {
                     """
                     $newSizeCheck
@@ -1078,13 +1078,57 @@ object ArrayOps : TemplateGroupBase() {
                 sample("samples.collections.Arrays.CopyOfOperations.resizedPrimitiveCopyOf")
                 returns("SELF")
                 on(Platform.JS) {
+                    /**
+                     * Benchmarking showed that when copying a small number of elements (typically < 20),
+                     * a simple loop is consistently faster than calling `TypedArray.set` or `TypedArray.slice`
+                     * across JS engines. We chose OPTIMAL_LOOP_COPY_THRESHOLD as an arbitrary threshold based on those results.
+                     **/
                     when (primitive!!) {
-                        PrimitiveType.Boolean ->
-                            body { "return withType(\"BooleanArray\", arrayCopyResize(this, newSize, false))" }
-                        PrimitiveType.Char ->
-                            body { "return withType(\"CharArray\", fillFrom(this, ${primitive}Array(newSize)))" }
-                        else ->
-                            body { "return fillFrom(this, ${primitive}Array(newSize))" }
+                        PrimitiveType.Boolean -> body {
+                            "return withType(\"BooleanArray\", arrayCopyResize(this, newSize, false))"
+                        }
+                        PrimitiveType.Long -> {
+                            annotation("@OptIn(JsIntrinsic::class)")
+                            body {
+                                """
+                                if (!isLongCompiledToBigInt()) return fillFrom(this, LongArray(newSize))
+                                val size = this.size
+                                return when {
+                                    newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, ${primitive}Array(newSize))
+                                    newSize > size -> LongArray(newSize).also { copy ->
+                                        copy.asDynamic().set(this)
+                                    }
+                                    else -> this.asDynamic().slice(0, newSize)
+                                }
+                            """.trimIndent()
+                            }
+                        }
+                        PrimitiveType.Char -> body {
+                            """
+                            val size = this.size
+                            val copy = when {
+                                newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, CharArray(newSize))
+                                newSize > size -> CharArray(newSize).also { copy ->
+                                    copy.asDynamic().set(this)
+                                }
+                                else -> this.asDynamic().slice(0, newSize)
+                            }
+                            
+                            return withType("CharArray", copy)
+                            """.trimIndent()
+                        }
+                        else -> body {
+                            """
+                            val size = this.size
+                            return when {
+                                newSize < OPTIMAL_LOOP_COPY_THRESHOLD || size < OPTIMAL_LOOP_COPY_THRESHOLD -> fillFrom(this, ${primitive}Array(newSize))
+                                newSize > size -> ${primitive}Array(newSize).also { copy ->
+                                    copy.asDynamic().set(this)
+                                }
+                                else -> this.asDynamic().slice(0, newSize)
+                            }
+                            """.trimIndent()
+                        }
                     }
                     body { newSizeCheck + "\n" + body }
                 }
@@ -1096,9 +1140,12 @@ object ArrayOps : TemplateGroupBase() {
                 sample("samples.collections.Arrays.CopyOfOperations.resizingCopyOf")
                 returns("Array<T?>")
                 on(Platform.JS) {
-                    inlineOnly()
-                    deprecate(Deprecation("Provided for expect-actual matching", level = DeprecationLevel.HIDDEN))
-                    body { "return this.copyOf(newSize)" }
+                    body {
+                        """
+                        $newSizeCheck
+                        return arrayCopyResize(this, newSize, null)
+                        """
+                    }
                 }
                 on(Platform.Native) {
                     body { "return this.copyOfNulls(newSize)" }

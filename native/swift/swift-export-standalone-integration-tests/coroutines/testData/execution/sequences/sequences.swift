@@ -10,7 +10,26 @@ func testRegular() async {
 
     let task = Task<[Elem], any Error>.detached {
         var actual: [Elem] = []
-        for try await element in testRegular() {
+        for try await element in testRegular().asAsyncSequence() {
+            actual.append(element)
+        }
+        return actual
+    }
+
+    let actual = await task.result
+
+    #expect(!task.isCancelled)
+    #expect(actual == .success(expected))
+}
+
+@Test
+@MainActor
+func testNullable() async {
+    let expected: [Elem?] = [Element1.shared, nil, Element2.shared, nil, Element3.shared]
+
+    let task = Task<[Elem?], any Error>.detached {
+        var actual: [Elem?] = []
+        for try await element in testNullable().asAsyncSequence() {
             actual.append(element)
         }
         return actual
@@ -29,7 +48,7 @@ func testString() async {
 
     let task = Task<[String], any Error>.detached {
         var actual: [String] = []
-        for try await element in testString() {
+        for try await element in testString().asAsyncSequence() {
             actual.append(element)
         }
         return actual
@@ -48,7 +67,7 @@ func testList() async {
 
     let task = Task<[[Int32]], any Error>.detached {
         var actual: [[Int32]] = []
-        for try await element in testList() {
+        for try await element in testList().asAsyncSequence() {
             actual.append(element)
         }
         return actual
@@ -67,7 +86,7 @@ func testPrimitive() async {
 
     let task = Task<[UInt32], any Error>.detached {
         var actual: [UInt32] = []
-        for try await element in testPrimitive() {
+        for try await element in testPrimitive().asAsyncSequence() {
             actual.append(element)
         }
         return actual
@@ -83,7 +102,7 @@ func testPrimitive() async {
 @MainActor
 func testEmpty() async {
     let task = Task<Void, any Error>.detached {
-        for try await _ in testEmpty() {
+        for try await _ in testEmpty().asAsyncSequence() {
             throw CancellationError()
         }
     }
@@ -98,7 +117,7 @@ func testEmpty() async {
 @MainActor
 func testFailing() async {
     let task = Task<Void, any Error>.detached {
-        var iterator = testFailing().makeAsyncIterator()
+        var iterator = testFailing().asAsyncSequence().makeAsyncIterator()
         let first = try await iterator.next()
         #expect(first == Element1.shared)
         let second = try await iterator.next()
@@ -118,14 +137,14 @@ func testFailing() async {
 @MainActor
 func testDiscarding() async {
     let discardingImmediately = Task<Void, any Error>.detached {
-        var _ = testDiscarding().makeAsyncIterator()
+        var _ = testDiscarding().asAsyncSequence().makeAsyncIterator()
     }
     let discardingImmediatelyResult = await discardingImmediately.result
     #expect(!discardingImmediately.isCancelled)
     #expect(discardingImmediatelyResult == .success(()))
 
     let discardingAtEnd = Task<Void, any Error>.detached {
-        var iterator = testDiscarding().makeAsyncIterator()
+        var iterator = testDiscarding().asAsyncSequence().makeAsyncIterator()
         let first = try await iterator.next()
         #expect(first == Element1.shared)
         let second = try await iterator.next()
@@ -138,7 +157,7 @@ func testDiscarding() async {
     #expect(discardingAtEndResult == .success(()))
 
     let discardingMidway = Task<Void, any Error>.detached {
-        var iterator = testDiscarding().makeAsyncIterator()
+        var iterator = testDiscarding().asAsyncSequence().makeAsyncIterator()
         let first = try await iterator.next()
         #expect(first == Element1.shared)
     }
@@ -152,12 +171,13 @@ func testDiscarding() async {
 func testStateFlow() async {
     let expected: [Elem] = [Element1.shared, Element2.shared, Element3.shared]
 
-    let subject = CurrentSubject.shared
+    let subject = CurrentSubject()
+    #expect(subject.stateFlow.value == expected.first)
 
     let collectTask = Task<[Elem], any Error>.detached {
         var actual: [Elem] = []
         var i = 0;
-        for try await element in subject.value {
+        for try await element in subject.stateFlow.asAsyncSequence() {
             actual.append(element)
             i += 1
             guard i < 3 else { break }
@@ -166,11 +186,73 @@ func testStateFlow() async {
     }
 
     let emitTask = Task<(), any Error>.detached {
-        try await subject.update(value: Element1.shared)
+        subject.mutableStateFlow.value = Element1.shared
         try await Task.sleep(nanoseconds: 300_000_000)
-        try await subject.update(value: Element2.shared)
+        subject.mutableStateFlow.value = Element2.shared
         try await Task.sleep(nanoseconds: 300_000_000)
-        try await subject.update(value: Element3.shared)
+        subject.mutableStateFlow.value = Element3.shared
+    }
+
+    let (emitResult, collectResult) = try await (emitTask.result, collectTask.result)
+
+    #expect(!emitTask.isCancelled)
+    #expect(!collectTask.isCancelled)
+    #expect(emitResult == .success(()))
+    #expect(collectResult == .success(expected))
+    #expect(subject.stateFlow.value == expected.last)
+}
+
+@Test
+@MainActor
+func testCollectMutableStateFlowInKotlin() async {
+    let expected: [Elem] = [Element1.shared, Element2.shared, Element3.shared]
+
+    let mutableStateFlow = CurrentSubject().mutableStateFlow
+
+    let collectTask = Task<[Elem], any Error>.detached {
+        try await testCollect(flow: mutableStateFlow, count: 3)
+    }
+
+    let emitTask = Task<(), any Error>.detached {
+        testUpdateValue(flow: mutableStateFlow, value: Element1.shared)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        testUpdateValue(flow: mutableStateFlow, value: Element2.shared)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        testUpdateValue(flow: mutableStateFlow, value: Element3.shared)
+    }
+
+    let (emitResult, collectResult) = try await (emitTask.result, collectTask.result)
+
+    #expect(!emitTask.isCancelled)
+    #expect(!collectTask.isCancelled)
+    #expect(emitResult == .success(()))
+    #expect(collectResult == .success(expected))
+}
+
+@Test
+@MainActor
+func testSharedFlow() async {
+    let expected: [Elem] = [Element1.shared, Element2.shared, Element3.shared]
+
+    let subject = CurrentSubject()
+
+    let collectTask = Task<[Elem], any Error>.detached {
+        var actual: [Elem] = []
+        var i = 0;
+        for try await element in subject.sharedFlow.asAsyncSequence() {
+            actual.append(element)
+            i += 1
+            guard i < 3 else { break }
+        }
+        return actual
+    }
+
+    let emitTask = Task<(), any Error>.detached {
+        try await subject.mutableSharedFlow.emit(value: Element1.shared)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try await subject.mutableSharedFlow.emit(value: Element2.shared)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        try await subject.mutableSharedFlow.emit(value: Element3.shared)
     }
 
     let (emitResult, collectResult) = try await (emitTask.result, collectTask.result)

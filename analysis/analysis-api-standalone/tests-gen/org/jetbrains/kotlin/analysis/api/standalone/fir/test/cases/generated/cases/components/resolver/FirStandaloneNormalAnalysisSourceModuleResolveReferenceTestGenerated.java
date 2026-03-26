@@ -1641,6 +1641,32 @@ public class FirStandaloneNormalAnalysisSourceModuleResolveReferenceTestGenerate
   }
 
   @Nested
+  @TestMetadata("analysis/analysis-api/testData/components/resolver/singleByPsi/annotations")
+  @TestDataPath("$PROJECT_ROOT")
+  public class Annotations {
+    private void run(String fileName) {
+      runTest("analysis/analysis-api/testData/components/resolver/singleByPsi/annotations/" + fileName);
+    }
+
+    @Test
+    public void testAllFilesPresentInAnnotations() {
+      KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("analysis/analysis-api/testData/components/resolver/singleByPsi/annotations"), Pattern.compile("^(.+)\\.kt$"), null, true, "withTestCompilerPluginEnabled");
+    }
+
+    @Test
+    @TestMetadata("defaultAnnotationArgumentJava.kt")
+    public void testDefaultAnnotationArgumentJava() {
+      run("defaultAnnotationArgumentJava.kt");
+    }
+
+    @Test
+    @TestMetadata("defaultAnnotationArgumentKotlin.kt")
+    public void testDefaultAnnotationArgumentKotlin() {
+      run("defaultAnnotationArgumentKotlin.kt");
+    }
+  }
+
+  @Nested
   @TestMetadata("analysis/analysis-api/testData/components/resolver/singleByPsi/arrayAccess")
   @TestDataPath("$PROJECT_ROOT")
   public class ArrayAccess {
@@ -2366,18 +2392,6 @@ public class FirStandaloneNormalAnalysisSourceModuleResolveReferenceTestGenerate
     }
 
     @Test
-    @TestMetadata("callableReferenceOnFunctionWithContextReceivers.kt")
-    public void testCallableReferenceOnFunctionWithContextReceivers() {
-      run("callableReferenceOnFunctionWithContextReceivers.kt");
-    }
-
-    @Test
-    @TestMetadata("callableReferenceOnFunctionWithContextReceivers_rhs.kt")
-    public void testCallableReferenceOnFunctionWithContextReceivers_rhs() {
-      run("callableReferenceOnFunctionWithContextReceivers_rhs.kt");
-    }
-
-    @Test
     @TestMetadata("callableReferenceOnPropertyWithContextParameters.kt")
     public void testCallableReferenceOnPropertyWithContextParameters() {
       run("callableReferenceOnPropertyWithContextParameters.kt");
@@ -2390,69 +2404,9 @@ public class FirStandaloneNormalAnalysisSourceModuleResolveReferenceTestGenerate
     }
 
     @Test
-    @TestMetadata("callableReferenceOnPropertyWithContextReceivers.kt")
-    public void testCallableReferenceOnPropertyWithContextReceivers() {
-      run("callableReferenceOnPropertyWithContextReceivers.kt");
-    }
-
-    @Test
-    @TestMetadata("callableReferenceOnPropertyWithContextReceivers_rhs.kt")
-    public void testCallableReferenceOnPropertyWithContextReceivers_rhs() {
-      run("callableReferenceOnPropertyWithContextReceivers_rhs.kt");
-    }
-
-    @Test
     @TestMetadata("functionDeclarationSiteSubstitution.kt")
     public void testFunctionDeclarationSiteSubstitution() {
       run("functionDeclarationSiteSubstitution.kt");
-    }
-
-    @Test
-    @TestMetadata("functionFromContextReceiverFromClass.kt")
-    public void testFunctionFromContextReceiverFromClass() {
-      run("functionFromContextReceiverFromClass.kt");
-    }
-
-    @Test
-    @TestMetadata("functionFromContextReceiverFromComplexCase.kt")
-    public void testFunctionFromContextReceiverFromComplexCase() {
-      run("functionFromContextReceiverFromComplexCase.kt");
-    }
-
-    @Test
-    @TestMetadata("functionFromContextReceiverFromComplexCase2.kt")
-    public void testFunctionFromContextReceiverFromComplexCase2() {
-      run("functionFromContextReceiverFromComplexCase2.kt");
-    }
-
-    @Test
-    @TestMetadata("functionFromContextReceiverFromFunction.kt")
-    public void testFunctionFromContextReceiverFromFunction() {
-      run("functionFromContextReceiverFromFunction.kt");
-    }
-
-    @Test
-    @TestMetadata("functionFromContextReceiverFromFunctionComplexCase.kt")
-    public void testFunctionFromContextReceiverFromFunctionComplexCase() {
-      run("functionFromContextReceiverFromFunctionComplexCase.kt");
-    }
-
-    @Test
-    @TestMetadata("functionFromContextReceiverFromFunctionComplexCaseWithReceiver.kt")
-    public void testFunctionFromContextReceiverFromFunctionComplexCaseWithReceiver() {
-      run("functionFromContextReceiverFromFunctionComplexCaseWithReceiver.kt");
-    }
-
-    @Test
-    @TestMetadata("functionFromContextReceiverFromProperty.kt")
-    public void testFunctionFromContextReceiverFromProperty() {
-      run("functionFromContextReceiverFromProperty.kt");
-    }
-
-    @Test
-    @TestMetadata("functionFromContextReceiverFromProperty2.kt")
-    public void testFunctionFromContextReceiverFromProperty2() {
-      run("functionFromContextReceiverFromProperty2.kt");
     }
 
     @Test

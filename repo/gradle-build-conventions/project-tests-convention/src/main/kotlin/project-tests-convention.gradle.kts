@@ -44,10 +44,11 @@ tasks.withType<Test>().configureEach {
     inputs.property("os.name", org.gradle.internal.os.OperatingSystem.current().name)
 
     val rootDir = project.rootDir
-    outputs.cacheIf { workingDir != rootDir }
+    outputs.doNotCacheIf("`workingDir` shouldn't be set to `rootDir`") { workingDir == rootDir }
 
     develocity.testRetry {
-        maxRetries.set(if (kotlinBuildProperties.isTeamcityBuild.get()) 3 else 0)
+        maxRetries.set(kotlinBuildProperties.intProperty("kotlin.build.testRetry.maxRetries")
+                           .orElse(kotlinBuildProperties.isTeamcityBuild.map { if (it) 3 else 0 }))
         failOnPassedAfterRetry.set(extension.allowFlaky.convention(true).map { !it })
     }
     ignoreFailures = false

@@ -31,8 +31,7 @@ import org.jetbrains.kotlin.compilerRunner.toArgumentStrings as compilerToArgume
 import org.jetbrains.kotlin.config.KotlinCompilerVersion.VERSION as KC_VERSION
 
 internal abstract class CommonToolArgumentsImpl(
-  private val adapter:
-      CompilerArgumentValueAdapter<ArgumentsCommonToolArguments.CommonToolArgument<*>>? = null,
+  private val adapter: CommonToolArgumentValueAdapter? = null,
 ) : ArgumentsCommonToolArguments,
     ArgumentsCommonToolArguments.Builder {
   protected val internalArguments: MutableSet<String> = mutableSetOf()
@@ -91,6 +90,13 @@ internal abstract class CommonToolArgumentsImpl(
     try { this[VERBOSE] = arguments.verbose } catch (_: NoSuchMethodError) {  }
     try { this[VERSION] = arguments.version } catch (_: NoSuchMethodError) {  }
     internalArguments.addAll(arguments.internalArguments.map { it.stringRepresentation })
+  }
+
+  @Suppress("DEPRECATION")
+  public fun toCompilerArgumentsAffectingOutcome(arguments: CommonToolArguments): CommonToolArguments {
+    if (WERROR in this) { arguments.allWarningsAsErrors = get(WERROR)}
+    if (WEXTRA in this) { arguments.extraWarnings = get(WEXTRA)}
+    return arguments
   }
 
   public class CommonToolArgument<V>(

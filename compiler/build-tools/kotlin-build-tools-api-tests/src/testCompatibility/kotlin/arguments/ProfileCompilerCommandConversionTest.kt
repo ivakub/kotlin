@@ -120,11 +120,22 @@ internal class ProfileCompilerCommandConversionTest : BaseArgumentTest<ProfileCo
         )
     }
 
-    override fun expectedArgumentStringsFor(value: String?, compilerVersion: String): List<String> {
-        if (value == null || value == getDefaultValueString(compilerVersion)) {
-            return emptyList()
-        }
+    @DisplayName("ProfileCompilerCommand of null value is converted to '-Xprofile' argument")
+    @BtaVersionsOnlyCompilationTest
+    fun testNullProfileCompilerCommand(toolchain: KotlinToolchains) {
+        val jvmOperation = toolchain.jvm.jvmCompilationOperationBuilder(emptyList(), Paths.get(".")).apply {
+            compilerArguments[X_PROFILE] = null
+        }.build()
 
+        val actualArgumentStrings = jvmOperation.compilerArguments.toArgumentStrings()
+
+        assertEquals(
+            expectedArgumentStringsFor(getValueString(null), toolchain.getCompilerVersion()),
+            actualArgumentStrings,
+        )
+    }
+
+    override fun expectedArgumentStringsFor(value: String): List<String> {
         return listOf("-$argumentName=$value")
     }
 

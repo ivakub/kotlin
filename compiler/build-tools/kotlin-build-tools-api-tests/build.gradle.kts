@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.tasks.BaseKotlinCompile
 import org.jetbrains.kotlin.tooling.core.KotlinToolingVersion
 
 plugins {
@@ -135,6 +136,8 @@ val businessLogicTestSuits = setOf(
     "testCompilerPlugins",
     "testBuildMetrics",
     "testKotlinLogger",
+    "testDefaultOptions",
+    "testDaemonOptions",
 )
 
 fun JvmTestSuite.addSnapshotBuildToolsImpl() {
@@ -252,15 +255,36 @@ testing {
             }
         }
 
+        named<JvmTestSuite>("testDaemonOptions") {
+            dependencies {
+                implementation(project(":daemon-common"))
+            }
+        }
+
         named<JvmTestSuite>("testEscapableCharacters") {
             configurations.named(sources.runtimeClasspathConfigurationName) {
                 testSymlinkTransformation.resolveAgainstSymlinkedArtifacts(this)
             }
         }
 
+        named<JvmTestSuite>("testDefaultOptions") testSuite@{
+            dependencies {
+                implementation(commonDependency("org.jetbrains.kotlin:kotlin-reflect"))
+                implementation(project(":daemon-common"))
+                implementation(project(":compiler:build-tools:kotlin-build-tools-impl"))
+            }
+        }
+
+        named<JvmTestSuite>("testInputChangesTracking") {
+            dependencies {
+                implementation(project(":compiler:build-tools:kotlin-build-statistics"))
+            }
+        }
+
         named<JvmTestSuite>("testCompilerPlugins") {
             dependencies {
                 compileOnly(project(":kotlin-scripting-common"))
+                implementation(project(":compiler:build-tools:kotlin-build-statistics"))
             }
             targets.all {
                 testTask.configure {
@@ -272,6 +296,7 @@ testing {
                     exclude(
                         "org/jetbrains/kotlin/buildtools/tests/compilation/GreetScriptTemplate.class",
                         "org/jetbrains/kotlin/buildtools/tests/compilation/GreetScriptCustomExtensionTemplate.class",
+                        "org/jetbrains/kotlin/buildtools/tests/compilation/GreetScriptMyExtensionTemplate.class",
                         "org/jetbrains/kotlin/buildtools/tests/compilation/GreetScriptDefinition.class",
                     )
                 }

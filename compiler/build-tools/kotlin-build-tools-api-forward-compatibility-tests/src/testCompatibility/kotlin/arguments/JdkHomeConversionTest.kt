@@ -79,10 +79,7 @@ internal class JdkHomeConversionTest : BaseArgumentTest<String>("jdk-home") {
         val operation = toolchain.jvm.createJvmCompilationOperation(emptyList(), Paths.get("."))
 
         operation.compilerArguments.applyArgumentStrings(
-            expectedArgumentStringsFor(
-                getValueString(expectedJdkHomePath),
-
-                )
+            expectedArgumentStringsFor(getValueString(expectedJdkHomePath))
         )
 
         assertEquals(
@@ -99,6 +96,21 @@ internal class JdkHomeConversionTest : BaseArgumentTest<String>("jdk-home") {
 
         assertEquals(
             getDefaultValueString(), getValueString(operation.compilerArguments[JDK_HOME])
+        )
+    }
+
+    @DisplayName("JdkHome of null value is converted to '-jdk-home' argument")
+    @Test
+    fun testNullJdkHome() {
+        val jvmOperation = toolchain.jvm.createJvmCompilationOperation(emptyList(), Paths.get(".")).apply {
+            compilerArguments[JDK_HOME] = null
+        }
+
+        val actualArgumentStrings = jvmOperation.compilerArguments.toArgumentStrings()
+
+        assertEquals(
+            expectedArgumentStringsFor(getValueString(null)),
+            actualArgumentStrings,
         )
     }
 

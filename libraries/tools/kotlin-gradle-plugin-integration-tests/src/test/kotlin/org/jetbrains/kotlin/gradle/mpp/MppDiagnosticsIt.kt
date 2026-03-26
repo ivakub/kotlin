@@ -7,7 +7,6 @@ package org.jetbrains.kotlin.gradle.mpp
 
 import org.gradle.kotlin.dsl.kotlin
 import org.gradle.util.GradleVersion
-import org.gradle.testkit.runner.BuildResult
 import org.jetbrains.kotlin.gradle.plugin.diagnostics.DiagnosticGroup
 import org.jetbrains.kotlin.gradle.plugin.diagnostics.KotlinToolingDiagnostics
 import org.jetbrains.kotlin.gradle.plugin.diagnostics.reportDiagnostic
@@ -73,7 +72,7 @@ class MppDiagnosticsIt : KGPBaseTest() {
             buildAndFail("assemble") {
                 assertEqualsToFile(
                     expectedOutputFile("assemble"),
-                    filteredErrorDiagnosticBuildFailsOutput()
+                    extractProjectsAndTheirDiagnostics()
                 )
             }
 
@@ -81,7 +80,7 @@ class MppDiagnosticsIt : KGPBaseTest() {
             build("clean") {
                 assertEqualsToFile(
                     expectedOutputFile("clean"),
-                    filteredErrorDiagnosticBuildFailsOutput()
+                    extractProjectsAndTheirDiagnostics()
                 )
             }
 
@@ -89,7 +88,7 @@ class MppDiagnosticsIt : KGPBaseTest() {
             build("myTask", "--rerun-tasks") {
                 assertEqualsToFile(
                     expectedOutputFile("customTask"),
-                    filteredErrorDiagnosticBuildFailsOutput()
+                    extractProjectsAndTheirDiagnostics()
                 )
             }
 
@@ -97,7 +96,7 @@ class MppDiagnosticsIt : KGPBaseTest() {
             build("commonize") {
                 assertEqualsToFile(
                     expectedOutputFile("commonize"),
-                    filteredErrorDiagnosticBuildFailsOutput()
+                    extractProjectsAndTheirDiagnostics()
                 )
             }
         }
@@ -111,7 +110,7 @@ class MppDiagnosticsIt : KGPBaseTest() {
                 assertConfigurationCacheStored()
                 assertEqualsToFile(
                     expectedOutputFile("assemble"),
-                    filteredErrorDiagnosticBuildFailsOutput()
+                    extractProjectsAndTheirDiagnostics()
                 )
             }
 
@@ -120,7 +119,7 @@ class MppDiagnosticsIt : KGPBaseTest() {
                 assertConfigurationCacheReused()
                 assertEqualsToFile(
                     expectedOutputFile("assemble-cache-reused"),
-                    filteredErrorDiagnosticBuildFailsOutput()
+                    extractProjectsAndTheirDiagnostics()
                 )
             }
         }
@@ -329,17 +328,6 @@ class MppDiagnosticsIt : KGPBaseTest() {
     private fun TestProject.expectedOutputFile(suffix: String? = null): File {
         val suffixIfAny = if (suffix != null) "-$suffix" else ""
         return projectPath.resolve("expectedOutput$suffixIfAny.txt").toFile()
-    }
-
-    /**
-     * Filters out DisabledNativeTargetTaskWarning from diagnostics output.
-     * This warning is host-dependent and is already tested in GeneralNativeIT.
-     */
-    private fun BuildResult.filteredErrorDiagnosticBuildFailsOutput(): String {
-        val filteredBlocks = extractProjectsAndTheirDiagnosticsInBlocks().filterNot {
-            KotlinToolingDiagnostics.DisabledNativeTargetTaskWarning.id in it
-        }
-        return filteredBlocks.joinToString(separator = "\n").trim()
     }
 
     private fun TestProject.checkDeprecatedProperties(isDeprecationExpected: Boolean) {

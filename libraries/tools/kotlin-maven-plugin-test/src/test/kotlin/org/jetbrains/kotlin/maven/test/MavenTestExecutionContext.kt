@@ -3,54 +3,69 @@
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
-package org.jetbrains.kotlin.maven.plugin.test
+package org.jetbrains.kotlin.maven.test
 
-import org.jetbrains.kotlin.maven.test.JdkProvider
-import org.jetbrains.kotlin.maven.test.TestVersions
+import org.jetbrains.kotlin.maven.test.jdk.CompositeJdkProvider
+import org.jetbrains.kotlin.maven.test.jdk.JavaHomeFallbackJdkProvider
+import org.jetbrains.kotlin.maven.test.jdk.JdkProvider
+import org.jetbrains.kotlin.maven.test.jdk.SystemPropertiesJdkProvider
 import java.nio.file.Path
 import kotlin.io.path.Path
+import kotlin.io.path.absolutePathString
 
 class MavenTestExecutionContext(
-    val javaHomeProvider: (version: TestVersions.Java) -> Path,
+    val jdkProvider: JdkProvider,
     val testProjectsDir: Path,
     val testWorkDir: Path,
     val sharedMavenLocal: Path,
     val kotlinVersion: String,
     val kotlinBuildRepo: Path,
-    val verifyCommonBshLocation: Path,
-)
+) {
+    fun getJavaHomeString(version: TestVersions.Java) = jdkProvider
+        .getJavaHome(version)
+        ?.absolutePathString()
+        ?: error("Can't find JDK $version")
+}
 
-fun createMavenTestExecutionContextFromEnvironment(
-    tmpDir: Path,
+private fun systemPropertyOrDefault(
+    name: String,
+    defaultValue: () -> String
+) = System.getProperty(name) ?: defaultValue()
+
+fun createMavenTestExecutionContext(
+    tmpDir: Path
 ): MavenTestExecutionContext {
-    val jdkProvider = JdkProvider()
-    val javaHomeProvider = { version: TestVersions.Java ->
-        jdkProvider.jdkHome(version) ?: Path(System.getProperty("java.home"))
-    }
+    val jdkProvider =
+        // use CompositeJdkProvider only for Local, non-TeamCity runs for better DX with tests.
+        // on TC it should be strict.
+        if (isTeamCityRun) SystemPropertiesJdkProvider
+        else JavaHomeFallbackJdkProvider(mainProvider = CompositeJdkProvider)
 
-    val testProjectsDir = System.getProperty("kotlin.it.testDirs")
-        ?: error("kotlin.it.testDirs system property is not set, set it to location with test projects")
+    val testProjectsDir = systemPropertyOrDefault(
+        "kotlin.it.testDirs",
+        defaultValue = { "${System.getProperty("user.dir")}/src/it/" }
+    )
 
-    val mavenRepoLocal = System.getProperty("kotlin.maven.local.repo.for.tests") ?: error("kotlin.maven.local.repo.for.tests system property is not set")
+    val mavenRepoLocal = systemPropertyOrDefault(
+        "kotlin.it.localRepo",
+        defaultValue = { "${System.getProperty("user.dir")}/local-repo" }
+    )
 
-    val kotlinVersion = System.getProperty("kotlin.version") ?: error("kotlin.version system property is not set")
-    val kotlinBuildRepo = System.getProperty("kotlin.build.repo")
-        ?: error("""
-            "kotlin.build.repo system property is not set.
-             It should point to maven repository created after ./gradlew publish in kotlin.git"
-             By default it is '{kotlinProjectDir}/build/repo'
-        """.trimIndent())
+    val kotlinVersion = systemPropertyOrDefault("kotlin.version",
+        defaultValue = { "${KotlinVersion.CURRENT.major}.${KotlinVersion.CURRENT.minor}.255-SNAPSHOT" }
+    )
 
-    val verifyCommonBshLocation = System.getProperty("kotlin.it.verify-common.bsh")
-        ?: error("kotlin.it.verify-common.bsh system property is not set")
+    val kotlinBuildRepo = systemPropertyOrDefault(
+        "kotlin.build.repo",
+        defaultValue = { "${System.getProperty("user.dir")}/../../../build/repo" }
+    )
 
     return MavenTestExecutionContext(
-        javaHomeProvider = javaHomeProvider,
+        jdkProvider = jdkProvider,
         testProjectsDir = Path(testProjectsDir),
         testWorkDir = tmpDir.resolve("maven-test-work"),
         sharedMavenLocal = Path(mavenRepoLocal),
         kotlinVersion = kotlinVersion,
         kotlinBuildRepo = Path(kotlinBuildRepo),
-        verifyCommonBshLocation = Path(verifyCommonBshLocation),
     )
 }

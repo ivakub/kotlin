@@ -6,6 +6,7 @@
 package org.jetbrains.kotlin.arguments.description
 
 import org.jetbrains.kotlin.arguments.dsl.base.*
+import org.jetbrains.kotlin.arguments.dsl.defaultEmpty
 import org.jetbrains.kotlin.arguments.dsl.defaultFalse
 import org.jetbrains.kotlin.arguments.dsl.defaultNull
 import org.jetbrains.kotlin.arguments.dsl.defaultOne
@@ -27,12 +28,14 @@ val actualJvmCompilerArguments by compilerArgumentsLevel(CompilerArgumentsLevelN
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "classpath"
         shortName = "cp"
         description = "List of directories and JAR/ZIP archives to search for user class files.".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "<path>".asReleaseDependent()
+        argumentType = SearchPathType.defaultNull
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_0_0,
@@ -113,11 +116,13 @@ val actualJvmCompilerArguments by compilerArgumentsLevel(CompilerArgumentsLevelN
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "script-templates"
         description = "Script definition template classes.".asReleaseDependent()
         valueType = StringArrayType.defaultNull
         valueDescription = "<fully qualified class name[,]>".asReleaseDependent()
+        argumentType = StringListType.defaultEmpty
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_1_0,
@@ -144,8 +149,9 @@ val actualJvmCompilerArguments by compilerArgumentsLevel(CompilerArgumentsLevelN
                     "with ${JvmTarget.CURRENT_DEFAULT_VERSION} as the default.",
             valueInVersions = mapOf(
                 KotlinReleaseVersion.v1_0_0..KotlinReleaseVersion.v2_2_20 to
-                        "The target version of the generated JVM bytecode (1.8 and 9-24), " +
-                        "with ${JvmTarget.CURRENT_DEFAULT_VERSION} as the default.",
+                        "The target version of the generated JVM bytecode (1.8 and 9-24), with 1.8 as the default.",
+                KotlinReleaseVersion.v2_3_0..KotlinReleaseVersion.v2_3_20 to
+                        "The target version of the generated JVM bytecode (1.8 and 9–25), with 1.8 as the default.",
             )
         )
 
@@ -204,6 +210,7 @@ val actualJvmCompilerArguments by compilerArgumentsLevel(CompilerArgumentsLevelN
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xabi-stability"
         description = """When using unstable compiler features such as FIR, use 'stable' to mark generated class files as stable
@@ -212,6 +219,7 @@ When using the JVM IR backend, conversely, use 'unstable' to mark generated clas
 to force diagnostics to be reported.""".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "{stable|unstable}".asReleaseDependent()
+        argumentType = AbiStabilityModeType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_4_30,
@@ -236,24 +244,28 @@ to force diagnostics to be reported.""".asReleaseDependent()
 The default value is 1.""".asReleaseDependent()
         valueType = IntType.defaultOne
         valueDescription = "<N>".asReleaseDependent()
+        affectsCompilationOutcome = false
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_6_20,
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xmodule-path"
         compilerName = "javaModulePath"
         description = "Paths to Java 9+ modules.".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "<path>".asReleaseDependent()
+        argumentType = SearchPathType.defaultNull
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_1_4,
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xadd-modules"
         compilerName = "additionalJavaModules"
@@ -261,6 +273,7 @@ The default value is 1.""".asReleaseDependent()
             "Root modules to resolve in addition to the initial modules, or all modules on the module path if <module> is ALL-MODULE-PATH.".asReleaseDependent()
         valueType = StringArrayType.defaultNull
         valueDescription = "<module[,]>".asReleaseDependent()
+        argumentType = StringListType.defaultEmpty
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_1_4,
@@ -307,6 +320,7 @@ The default value is 1.""".asReleaseDependent()
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xassertions"
         compilerName = "assertionsMode"
@@ -319,6 +333,7 @@ default: legacy""".asReleaseDependent()
         // TODO: change to JVMAssertionsMode type
         valueType = StringType(defaultValue = "legacy".asReleaseDependent())
         valueDescription = "{always-enable|always-disable|jvm|legacy}".asReleaseDependent()
+        argumentType = AssertionsModeType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_2_60,
@@ -391,11 +406,13 @@ This can be used in the event of problems with the new implementation.""".asRele
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xscript-resolver-environment"
         description = "Set the script resolver environment in key-value pairs (the value can be quoted and escaped).".asReleaseDependent()
         valueType = StringArrayType.defaultNull
         valueDescription = "<key=value[,]>".asReleaseDependent()
+        argumentType = StringListType.defaultEmpty
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_1_2,
@@ -404,11 +421,13 @@ This can be used in the event of problems with the new implementation.""".asRele
 
     // Javac options
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xjava-source-roots"
         description = "Paths to directories with Java source files.".asReleaseDependent()
         valueType = StringArrayType.defaultNull
         valueDescription = "<path>".asReleaseDependent()
+        argumentType = PathListType.defaultEmpty
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_3_40,
@@ -460,18 +479,21 @@ Modes:
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xsupport-compatqual-checker-framework-annotations"
         description = """Specify the behavior for Checker Framework 'compatqual' annotations ('NullableDecl'/'NonNullDecl').
 The default value is 'enable'.""".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "enable|disable".asReleaseDependent()
+        argumentType = CompatqualAnnotationsModeType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_2_20,
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xjspecify-annotations"
         description = ReleaseDependent(
@@ -485,6 +507,7 @@ The default value is 'enable'.""".asReleaseDependent()
         )
         valueType = StringType.defaultNull
         valueDescription = "ignore|strict|warn".asReleaseDependent()
+        argumentType = JspecifyAnnotationsModeType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_4_30,
@@ -555,11 +578,13 @@ problems with parentheses in identifiers on certain platforms.""".asReleaseDepen
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xfriend-paths"
         description = "Paths to output directories for friend modules (modules whose internals should be visible).".asReleaseDependent()
         valueType = StringArrayType.defaultNull
         valueDescription = "<path>".asReleaseDependent()
+        argumentType = PathListType.defaultEmpty
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_2_70,
@@ -597,6 +622,7 @@ problems with parentheses in identifiers on certain platforms.""".asReleaseDepen
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xstring-concat"
         description = """Select the code generation scheme for string concatenation:
@@ -606,12 +632,14 @@ problems with parentheses in identifiers on certain platforms.""".asReleaseDepen
 default: 'indy-with-constants' for JVM targets 9 or greater, 'inline' otherwise.""".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "{indy-with-constants|indy|inline}".asReleaseDependent()
+        argumentType = StringConcatModeType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_4_20,
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xjdk-release"
         description = ReleaseDependent(
@@ -623,16 +651,22 @@ This also sets the value of '-jvm-target' to be equal to the selected JDK versio
                         """Compile against the specified JDK API version, similarly to javac's '-release'. This requires JDK 9 or newer.
 The supported versions depend on the JDK used; for JDK 17+, the supported versions are 1.8 and 9-24.
 This also sets the value of '-jvm-target' to be equal to the selected JDK version.""",
+                KotlinReleaseVersion.v2_3_0..KotlinReleaseVersion.v2_3_20 to
+                        """Compile against the specified JDK API version, similarly to javac's '-release'. This requires JDK 9 or newer.
+The supported versions depend on the JDK used; for JDK 17+, the supported versions are 1.8 and 9–25.
+This also sets the value of '-jvm-target' to be equal to the selected JDK version.""",
             )
         )
         valueType = StringType.defaultNull
         valueDescription = "<version>".asReleaseDependent()
+        argumentType = JdkReleaseType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_7_0,
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xsam-conversions"
         description = """Select the code generation scheme for SAM conversions.
@@ -641,12 +675,14 @@ This also sets the value of '-jvm-target' to be equal to the selected JDK versio
 The default value is 'indy'.""".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "{class|indy}".asReleaseDependent()
+        argumentType = SamConversionsModeType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_5_0,
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xlambdas"
         description = """Select the code generation scheme for lambdas.
@@ -656,6 +692,7 @@ The default value is 'indy'.""".asReleaseDependent()
 The default value is 'indy' if language version is 2.0+, and 'class' otherwise.""".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "{class|indy}".asReleaseDependent()
+        argumentType = LambdasModeType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_5_0,
@@ -672,12 +709,14 @@ The default value is 'indy' if language version is 2.0+, and 'class' otherwise."
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xklib"
         compilerName = "klibLibraries"
         description = "Paths to cross-platform libraries in the .klib format.".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "<path>".asReleaseDependent()
+        argumentType = SearchPathType.defaultNull
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_4_0,
@@ -743,6 +782,7 @@ The default value is 'indy' if language version is 2.0+, and 'class' otherwise."
         valueType = StringType.defaultNull
         valueDescription = "<profilerPath:command:outputDir>".asReleaseDependent()
         argumentType = ProfileCompilerCommandType
+        affectsCompilationOutcome = false
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_4_20,
@@ -918,6 +958,7 @@ inside suspend functions and lambdas to distinguish them from user code by debug
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xwhen-expressions"
         compilerName = "whenExpressionsGeneration"
@@ -928,17 +969,20 @@ inside suspend functions and lambdas to distinguish them from user code by debug
 The default value is 'inline'.""".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "{indy|inline}".asReleaseDependent()
+        argumentType = WhenExpressionsModeType()
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v2_2_20
         )
     }
 
+    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
         name = "Xignored-annotations-for-bridges"
         description = "Do not copy these annotations to the bridge methods from their targets.".asReleaseDependent()
         valueType = StringArrayType.defaultNull
         valueDescription = "<fq.name>|*".asReleaseDependent()
+        argumentType = StringListType.defaultEmpty
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v2_3_20,

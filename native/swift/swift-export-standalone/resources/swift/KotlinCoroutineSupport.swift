@@ -8,6 +8,7 @@ import KotlinRuntimeSupport
 /// This type is a manually bridged counterpart to SwiftJob type in Kotlin
 /// It wraps `UnsafeCurrentTask` can communicates cancellation between it and kotlin world.
 /// The value of this type should never outlive the task it wraps.
+@objc(KotlinTask)
 package final class KotlinTask: KotlinRuntime.KotlinBase {
     public convenience init(_ currentTask: UnsafeCurrentTask) {
         self.init { shouldCancel in
@@ -37,45 +38,154 @@ package final class KotlinTask: KotlinRuntime.KotlinBase {
     public func cancelExternally() -> Swift.Void {
         return __root___SwiftJob_cancelExternally(self.__externalRCRef())
     }
-}
 
-public protocol _KotlinFlow: KotlinRuntime.KotlinBase, AsyncSequence { }
-
-extension _KotlinFlow {
-    public func makeAsyncIterator() -> KotlinFlowIterator {
-        .init(flow: self)
+    public func setCallback(_ callback: @escaping @convention(block) (Bool) -> Bool) {
+        __root___SwiftJob_setCallback(self.__externalRCRef(), callback)
     }
 }
 
-/// A typed wrapper around kotlinx.coroutines.flow.Flow
-/// that preserves the element type as a Swift generic parameter.
-public struct _KotlinTypedFlow<Element>: AsyncSequence {
-    internal let _flow: any _KotlinFlow
+public protocol KotlinFlow: KotlinRuntime.KotlinBase { }
 
-    public init(_ flow: any _KotlinFlow) {
+public protocol KotlinTypedFlow<Element> {
+    associatedtype Element
+
+    var _flow: any KotlinFlow { get }
+}
+
+extension KotlinTypedFlow {
+    public var wrapped: any KotlinFlow { _flow }
+
+    public func asAsyncSequence() -> KotlinFlowSequence<Element> {
+        KotlinFlowSequence(_flow)
+    }
+}
+
+public struct _KotlinTypedFlowImpl<Element>: KotlinTypedFlow {
+    public let _flow: any KotlinFlow
+
+    public init(_ flow: any KotlinFlow) {
         self._flow = flow
     }
+}
 
-    /// Returns the underlying type-erased flow.
-    public var wrapped: any _KotlinFlow {
-        _flow
-    }
+public protocol KotlinSharedFlow: KotlinFlow {
+    var replayCache: [(any KotlinRuntimeSupport._KotlinBridgeable)?] { get }
+}
 
-    public func makeAsyncIterator() -> _KotlinTypedFlowIterator<Element> {
-        _KotlinTypedFlowIterator(_flow.makeAsyncIterator())
+public protocol KotlinTypedSharedFlow<Element>: KotlinTypedFlow { }
+
+extension KotlinTypedSharedFlow {
+    public var wrapped: any KotlinSharedFlow { _flow as! (any KotlinSharedFlow) }
+
+    public var replayCache: [Element] { wrapped.replayCache as! [Element] }
+}
+
+public struct _KotlinTypedSharedFlowImpl<Element>: KotlinTypedSharedFlow {
+    public let _flow: any KotlinFlow
+
+    public init(_ flow: any KotlinSharedFlow) {
+        self._flow = flow
     }
 }
 
-public struct _KotlinTypedFlowIterator<Element>: AsyncIteratorProtocol {
-    private var _iterator: KotlinFlowIterator
+public protocol KotlinMutableSharedFlow: KotlinSharedFlow {
+    var subscriptionCount: any KotlinTypedStateFlow<Int32> { get }
+    func emit(value: (any KotlinRuntimeSupport._KotlinBridgeable)?) async throws
+    func resetReplayCache()
+    func tryEmit(value: (any KotlinRuntimeSupport._KotlinBridgeable)?) -> Bool
+}
 
-    internal init(_ iterator: KotlinFlowIterator) {
-        self._iterator = iterator
+public protocol KotlinTypedMutableSharedFlow<Element>: KotlinTypedSharedFlow { }
+
+extension KotlinTypedMutableSharedFlow {
+    public var wrapped: any KotlinMutableSharedFlow { _flow as! (any KotlinMutableSharedFlow) }
+
+    public var subscriptionCount: any KotlinTypedStateFlow<Int32> {
+        wrapped.subscriptionCount
     }
 
-    public mutating func next() async throws -> Element? {
-        guard let raw = try await _iterator.next() else { return nil }
-        return raw as! Element
+    public func emit(value: Element) async throws {
+        try await wrapped.emit(value: value as! (any KotlinRuntimeSupport._KotlinBridgeable)?)
+    }
+
+    public func resetReplayCache() {
+        wrapped.resetReplayCache()
+    }
+
+    public func tryEmit(value: Element) -> Bool {
+        wrapped.tryEmit(value: value as! (any KotlinRuntimeSupport._KotlinBridgeable)?)
+    }
+}
+
+public struct _KotlinTypedMutableSharedFlowImpl<Element>: KotlinTypedMutableSharedFlow {
+    public let _flow: any KotlinFlow
+
+    public init(_ flow: any KotlinMutableSharedFlow) {
+        self._flow = flow
+    }
+}
+
+public protocol KotlinStateFlow: KotlinSharedFlow {
+    var value: (any KotlinRuntimeSupport._KotlinBridgeable)? { get }
+}
+
+public protocol KotlinTypedStateFlow<Element>: KotlinTypedSharedFlow { }
+
+extension KotlinTypedStateFlow {
+    public var wrapped: any KotlinStateFlow { _flow as! (any KotlinStateFlow) }
+
+    public var value: Element { wrapped.value as! Element }
+}
+
+public struct _KotlinTypedStateFlowImpl<Element>: KotlinTypedStateFlow {
+    public let _flow: any KotlinFlow
+
+    public init(_ flow: any KotlinStateFlow) {
+        self._flow = flow
+    }
+}
+
+public protocol KotlinMutableStateFlow: KotlinStateFlow, KotlinMutableSharedFlow {
+    var value: (any KotlinRuntimeSupport._KotlinBridgeable)? { get set }
+    func compareAndSet(expect: (any KotlinRuntimeSupport._KotlinBridgeable)?, update: (any KotlinRuntimeSupport._KotlinBridgeable)?) -> Bool
+}
+
+public protocol KotlinTypedMutableStateFlow<Element>: KotlinTypedStateFlow, KotlinTypedMutableSharedFlow { }
+
+extension KotlinTypedMutableStateFlow {
+    public var wrapped: any KotlinMutableStateFlow { _flow as! (any KotlinMutableStateFlow) }
+
+    public var value: Element {
+        get { wrapped.value as! Element }
+        nonmutating set { wrapped.value = newValue as! (any KotlinRuntimeSupport._KotlinBridgeable)? }
+    }
+
+    public func compareAndSet(expect: Element, update: Element) -> Bool {
+        wrapped.compareAndSet(
+            expect: expect as! (any KotlinRuntimeSupport._KotlinBridgeable)?,
+            update: update as! (any KotlinRuntimeSupport._KotlinBridgeable)?
+        )
+    }
+}
+
+public struct _KotlinTypedMutableStateFlowImpl<Element>: KotlinTypedMutableStateFlow {
+    public let _flow: any KotlinFlow
+
+    public init(_ flow: any KotlinMutableStateFlow) {
+        self._flow = flow
+    }
+}
+
+/// An async sequence type for kotlinx.coroutines.flow.Flow
+public struct KotlinFlowSequence<Element>: AsyncSequence {
+    private let flow: any KotlinFlow
+
+    fileprivate init(_ flow: any KotlinFlow) {
+        self.flow = flow
+    }
+
+    public func makeAsyncIterator() -> KotlinFlowIterator<Element> {
+        KotlinFlowIterator<Element>(flow)
     }
 }
 
@@ -84,11 +194,10 @@ public struct _KotlinTypedFlowIterator<Element>: AsyncIteratorProtocol {
 /// ## Discussion
 /// This type is a manually bridged counterpart to SwiftFlowIterator type in Kotlin
 /// It simply maps `next()` calls to its implementation in Kotlin.
-public final class KotlinFlowIterator: KotlinRuntime.KotlinBase, AsyncIteratorProtocol {
-    public typealias Element = any KotlinRuntimeSupport._KotlinBridgeable
+public final class KotlinFlowIterator<Element>: KotlinRuntime.KotlinBase, AsyncIteratorProtocol {
     public typealias Failure = any Error
 
-    fileprivate init(flow: some _KotlinFlow) {
+    fileprivate init(_ flow: some KotlinFlow) {
         let __kt = _kotlin_swift_SwiftFlowIterator_init_allocate()
         super.init(__externalRCRefUnsafe: __kt, options: .asBoundBridge)
         _kotlin_swift_SwiftFlowIterator_init_initialize(__kt, flow.__externalRCRef())
@@ -105,22 +214,27 @@ public final class KotlinFlowIterator: KotlinRuntime.KotlinBase, AsyncIteratorPr
         super.init(__externalRCRefUnsafe: __externalRCRefUnsafe, options: options)
     }
 
-    public func next() async throws -> (any KotlinRuntimeSupport._KotlinBridgeable)? {
+    public func next() async throws -> Element? {
         try await {
             try Task.checkCancellation()
             var cancellation: KotlinCoroutineSupport.KotlinTask! = nil
             return try await withTaskCancellationHandler {
-                try await withUnsafeThrowingContinuation { (nativeContinuation: UnsafeContinuation<(any KotlinRuntimeSupport._KotlinBridgeable)?, any Error>) in
+                try await withUnsafeThrowingContinuation { (nativeContinuation: UnsafeContinuation<Element?, any Error>) in
                     withUnsafeCurrentTask { currentTask in
-                        let continuation: (Swift.Optional<any KotlinRuntimeSupport._KotlinBridgeable>) -> Swift.Void = { nativeContinuation.resume(returning: $0) }
+                        let continuation: (Swift.Optional<Element>) -> Swift.Void = { nativeContinuation.resume(returning: $0) }
                         let exception: (Swift.Optional<KotlinRuntime.KotlinBase>) -> Swift.Void = { error in
                             nativeContinuation.resume(throwing: error.map { KotlinError(wrapped: $0) } ?? CancellationError())
                         }
                         cancellation = KotlinCoroutineSupport.KotlinTask(currentTask!)
 
-                        let _: () = _kotlin_swift_SwiftFlowIterator_next(self.__externalRCRef(), { arg0 in
+                        let _: () = _kotlin_swift_SwiftFlowIterator_next(self.__externalRCRef(), { arg0, arg1 in
                                 return {
-                                    continuation(arg0.flatMap(KotlinRuntime.KotlinBase.__createBridgeable(externalRCRef:)));
+                                    if arg0 {
+                                        let element = arg1.flatMap(KotlinRuntime.KotlinBase.__createBridgeable(externalRCRef:)) as! Element
+                                        continuation(.some(element))
+                                    } else {
+                                        continuation(.none)
+                                    }
                                     return 0
                                 }()
                         }, { arg0 in

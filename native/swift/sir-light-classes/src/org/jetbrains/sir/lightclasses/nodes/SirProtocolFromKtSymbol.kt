@@ -13,6 +13,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaDeclarationSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaNamedClassSymbol
 import org.jetbrains.kotlin.analysis.api.types.symbol
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.sir.*
 import org.jetbrains.kotlin.sir.builder.buildTypealias
 import org.jetbrains.kotlin.sir.providers.*
@@ -41,8 +42,8 @@ internal open class SirProtocolFromKtSymbol(
     override val documentation: String? by lazy {
         ktSymbol.documentation()
     }
-    override val name: String by lazy {
-        (this.relocatedDeclarationNamePrefix() ?: "") + ktSymbol.name.asString()
+    override val name: String by lazyWithSessions {
+        (this.relocatedDeclarationNamePrefix() ?: "") + ktSymbol.sirDeclarationName()
     }
     override var parent: SirDeclarationParent
         get() = withSessions {
@@ -393,19 +394,43 @@ internal class SirAuxiliaryProtocolDeclarationsFromKtSymbol(
 }
 
 /**
- * An ad-hoc translation for kotlinx.coroutines.Flow
+ * An ad-hoc translation for kotlinx.coroutines.Flow/StateFlow/MutableStateFlow
  */
 internal class SirFlowFromKtSymbol(
     ktSymbol: KaNamedClassSymbol,
     sirSession: SirSession,
 ) : SirProtocolFromKtSymbol(ktSymbol, sirSession), SirFromKtSymbol<KaNamedClassSymbol> {
+
+    internal companion object {
+        val FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/Flow")
+        val SHARED_FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/SharedFlow")
+        val MUTABLE_SHARED_FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/MutableSharedFlow")
+        val STATE_FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/StateFlow")
+        val MUTABLE_STATE_FLOW_CLASS_ID = ClassId.fromString("kotlinx/coroutines/flow/MutableStateFlow")
+
+        val CLASS_IDS = listOf(
+            FLOW_CLASS_ID,
+            SHARED_FLOW_CLASS_ID, MUTABLE_SHARED_FLOW_CLASS_ID,
+            STATE_FLOW_CLASS_ID, MUTABLE_STATE_FLOW_CLASS_ID,
+        )
+    }
+
+    private val supportProtocol = when (ktSymbol.classId) {
+        FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinFlow
+        SHARED_FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinSharedFlow
+        MUTABLE_SHARED_FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinMutableSharedFlow
+        STATE_FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinStateFlow
+        MUTABLE_STATE_FLOW_CLASS_ID -> KotlinCoroutineSupportModule.kotlinMutableStateFlow
+        else -> throw IllegalArgumentException("Unsupported flow kind: ${ktSymbol.classId}")
+    }
+
     internal inner class SirExistentialProtocolImplementation : SirExistentialProtocolImplementationFromKtSymbol(this@SirFlowFromKtSymbol) {
         override val protocols: List<SirProtocol>
-            get() = super.protocols + listOf(KotlinCoroutineSupportModule.kotlinFlow, SirSwiftConcurrencyModule.asyncSequence)
+            get() = super.protocols + supportProtocol
     }
 
     override val protocols: List<SirProtocol> by lazy {
-        super.protocols + KotlinCoroutineSupportModule.kotlinFlow + SirSwiftConcurrencyModule.asyncSequence
+        super.protocols + supportProtocol
     }
 
     override val existentialExtension: SirExtension by lazy {

@@ -227,8 +227,6 @@ private class Fir2IrPipeline(
         val irBuiltIns = IrBuiltInsOverFir(componentsStorage, syntheticIrBuiltinsSymbolsContainer)
         val symbolTable = SymbolTable(signaturer = null, IrFactoryImpl, lock = componentsStorage.lock)
 
-        fir2IrExtensions.initializeIrBuiltInsAndSymbolTable(irBuiltIns, symbolTable)
-
         return irBuiltIns to symbolTable
     }
 
@@ -270,7 +268,7 @@ private class Fir2IrPipeline(
 
         checkUnboundSymbols()
 
-        evaluateConstants()
+        inlineConstants()
 
         val actualizationResult = irActualizer?.runChecksAndFinalize(expectActualMap)
 
@@ -370,8 +368,12 @@ private class Fir2IrPipeline(
         )
     }
 
-    private fun Fir2IrConversionResult.evaluateConstants() {
-        Fir2IrConverter.evaluateConstants(mainIrFragment, componentsStorage, irBuiltIns)
+    private fun Fir2IrConversionResult.inlineConstants() {
+        val inlineConstTracker = componentsStorage.configuration.inlineConstTracker
+
+        mainIrFragment.files.forEach { irFile ->
+            irFile.transform(ConstInliner(irFile, inlineConstTracker), null)
+        }
     }
 
     // ------------------------------------------------------ f/o building helpers ------------------------------------------------------
